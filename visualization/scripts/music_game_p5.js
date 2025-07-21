@@ -534,7 +534,7 @@ class MusicGameVisualizationP5 {
         this.socket.on('message', (data) => {
             try {
                 // 处理欢迎消息
-                if (data.message && data.message === "Welcome to the WebSocket server!") {
+                if (data.message && data.message === "index to the WebSocket server!") {
                     console.log("收到服务器欢迎消息");
                     return;
                 }

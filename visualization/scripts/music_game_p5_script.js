@@ -269,8 +269,8 @@ function goToPlay() {
     window.location.href = 'music_game_p5.html';
 }
 
-function goToWelcomepage() {
-    window.location.href = 'welcomepage.html';
+function goToIndexpage() {
+    window.location.href = 'index.html';
 }
 
 function goToAiGenerate() {

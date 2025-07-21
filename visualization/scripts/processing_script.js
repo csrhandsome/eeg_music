@@ -1,5 +1,5 @@
 function goBack() {
-    window.location.href = 'welcomepage.html';
+    window.location.href = 'indexpage.html';
 }
 
 function switchToMusicGame() {

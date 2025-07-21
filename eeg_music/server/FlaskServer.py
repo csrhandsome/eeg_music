@@ -3,7 +3,7 @@
 
 """
 EEG音乐系统 - Flask服务器
-基于原WebServer.py,使用Flask + Socket.IO替代原生WebSocket,保持接口兼容性
+使用Flask + Socket.IO替代原生WebSocket,保持接口兼容性
 """
 
 import os
@@ -17,15 +17,8 @@ from flask_socketio import SocketIO, emit
 from flask_cors import CORS
 from eeg_music.audio.MusicDataRecorder import MusicDataRecorder
 from eeg_music.audio.MusicPlayer import MusicPlayer
+from eeg_music.reader.DeepseekReader import DeepseekReader
 
-# 尝试导入DeepseekReader，如果失败则设为None
-try:
-    from eeg_music.reader.DeepseekReader import DeepseekReader
-    DEEPSEEK_AVAILABLE = True
-except ImportError as e:
-    print(f"警告: DeepseekReader导入失败: {e}")
-    DeepseekReader = None
-    DEEPSEEK_AVAILABLE = False
 
 # Flask服务器运行函数（在单独线程中运行）
 def run_flaskserver_thread(arduino_reader, mindwave_reader=None):
@@ -39,7 +32,7 @@ def run_flaskserver_thread(arduino_reader, mindwave_reader=None):
     # 运行Flask服务器
     try:
         print("Flask服务器已启动")
-        print("请用浏览器打开 visualization/welcomepage.html 查看欢迎页面")
+        print("请用浏览器打开 visualization/index.html 查看欢迎页面")
         flaskserver.run(arduino_reader, mindwave_reader)
     except Exception as e:
         print(f"Flask服务器出错: {e}")
@@ -79,16 +72,10 @@ class FlaskServer:
         self.playback_thread = None
         
         # 初始化DeepseekReader
-        if DEEPSEEK_AVAILABLE:
-            try:
-                self.deepseek_reader = DeepseekReader(session_name="ai_generated")
-                self.deepseek_reader.connect()
-                print("DeepseekReader初始化成功")
-            except Exception as e:
-                print(f"DeepseekReader初始化失败: {e}")
-                self.deepseek_reader = None
-        else:
-            self.deepseek_reader = None
+        self.deepseek_reader = DeepseekReader(session_name="ai_generated")
+        self.deepseek_reader.connect()
+        # print("DeepseekReader初始化成功")
+
         
         # 设置路由
         self.setup_routes()
@@ -100,7 +87,7 @@ class FlaskServer:
         @self.app.route('/')
         def index():
             """根路径重定向到欢迎页面"""
-            return send_from_directory(self.get_visualization_path(), 'welcomepage.html')
+            return send_from_directory(self.get_visualization_path(), 'index.html')
         
         @self.app.route('/<path:filename>')
         def static_files(filename):
@@ -519,7 +506,7 @@ class FlaskServer:
         print("数据广播线程已启动")
     
     def run(self, arduino_reader, mindwave_reader):
-        """启动Flask服务器 - 兼容原WebServer接口"""
+        """启动Flask服务器"""
         # 使用与原WebServer相同的端口配置
         server_address = "0.0.0.0"
         http_port = 5500  # 与原WebServer的HTTP端口一致

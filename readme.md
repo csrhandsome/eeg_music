@@ -93,7 +93,7 @@ bash scripts/play.sh
 ```bash
 # 新终端
 python3 -m http.server 5500
-# 浏览器访问: http://localhost:5500/visualization/welcomepage.html
+# 浏览器访问: http://localhost:5500/visualization/indexpage.html
 ```
 
 ## 🎮 主要功能
