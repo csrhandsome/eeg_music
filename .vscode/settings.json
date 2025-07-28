@@ -1,3 +1,6 @@
 {
-    "liveServer.settings.port": 5501
+  "liveServer.settings.port": 5501,
+  "idf.pythonInstallPath": "/home/three/anaconda3/bin/python",
+  "idf.openOcdConfigs": ["board/esp32s3-builtin.cfg"],
+  "idf.port": "/dev/ttyACM0"
 }

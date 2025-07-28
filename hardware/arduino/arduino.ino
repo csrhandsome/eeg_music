@@ -10,6 +10,8 @@ using namespace DataFilter;
 #define BUTTON_PIN 4 // 按钮引脚
 #define LED_PIN 6    // RGB 灯引脚
 #define MAX_LED 12   // 定义 RGB 灯的数量为 12 个
+#define URTRIG 5     // 温度超声波引脚
+#define URECHO 3     // PWM输出0-50000US，每50US代表1cm
 
 // 创建 NeoPixel 对象
 Adafruit_NeoPixel strip = Adafruit_NeoPixel(MAX_LED, LED_PIN, NEO_RGB + NEO_KHZ800);
@@ -103,6 +105,24 @@ float checkdistance() {
   return distance;
 }
 
+float checkdistance_newsensor() {
+  digitalWrite(URTRIG, LOW);
+  digitalWrite(URTRIG, HIGH);
+  float distance;
+  unsigned long LowLevelTime = pulseIn(URECHO, LOW) ;
+  if (LowLevelTime >= 50000)              // the reading is invalid.
+  {
+    Serial.println("Invalid");
+  }
+  else
+  {
+    distance = LowLevelTime / 50;  // every 50us low level stands for 1cm
+  }
+  delay(5);
+  return distance;
+}
+
+
 // 定义颜色查找表
 const uint8_t colorTable[10][3] = {
   {187, 89, 89},    // 红色（莫兰迪红）
@@ -145,6 +165,10 @@ void setup() {
   pinMode(POT2_PIN, INPUT);
   pinMode(POT3_PIN, INPUT);
   pinMode(BUTTON_PIN, INPUT_PULLUP);
+  // 温度超声波传感器
+  pinMode(URTRIG, OUTPUT);                   // A low pull on pin COMP/TRIG
+  digitalWrite(URTRIG, HIGH);                // Set to HIGH
+  pinMode(URECHO, INPUT);                    // Sending Enable PWM mode command
   strip.begin();
   strip.show();
   Serial.begin(9600);
@@ -164,8 +188,10 @@ void loop() {
   lastButtonState = currentButtonState;
 
   // 超声波测距
-  float raw_distance = checkdistance();
-  float distance = filterSuddenChange(raw_distance);  // 过滤突然变化
+  // float raw_distance = checkdistance();旧的sensor的
+  float distance = checkdistance_newsensor();
+  // 现在的硬件很好，不需要过滤突然变化了 
+  // float distance = filterSuddenChange(raw_distance);  // 过滤突然变化
   
   int note_index;
   if (distance < 10.0) {
