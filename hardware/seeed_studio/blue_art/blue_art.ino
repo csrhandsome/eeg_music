@@ -30,13 +30,33 @@ float displacementX = 0, displacementY = 0, displacementZ = 0;
 unsigned long lastTime = 0;
 const float gravity = 9.8; // 重力加速度
 unsigned long lastResetTime = 0;
-const unsigned long resetInterval = 1000; // 30秒重置一次，防止累积误差
+const unsigned long resetInterval = 30000; // 30秒重置一次，防止累积误差
+
+// 记录大加速度的变量
+float bigger_accelX = 0, bigger_accelY = 0, bigger_accelZ = 0;
+
 
 // 重置位移和速度的函数
 void resetDisplacement() {
   velocityX = velocityY = velocityZ = 0;
   displacementX = displacementY = displacementZ = 0;
-  Serial.println("位移数据已重置");
+  // Serial.println("位移数据已重置");
+}
+
+void record_bigger_acc(float accelX, float accelY, float accelZ)
+{
+  if (abs(accelX) > abs(bigger_accelX)) {
+    bigger_accelX = accelX;
+    Serial.println("X: " + String(bigger_accelX));
+  }
+  if (abs(accelY) > abs(bigger_accelY)) {
+    bigger_accelY = accelY;
+    Serial.println("Y: " + String(bigger_accelY));
+  }
+  if (abs(accelZ) > abs(bigger_accelZ)) {
+    bigger_accelZ = accelZ;
+    Serial.println("Z: " + String(bigger_accelZ));
+  }
 }
 
 void setup()
@@ -134,7 +154,7 @@ void loop()
   // Delay to wait for enough input, since we have a limited transmission buffer
   delay(2);
 
-  //Accelerometer 已g为单位
+  //Accelerometer 以g为单位
   float aX = myIMU.readFloatAccelX();
   float aY = myIMU.readFloatAccelY();
   float aZ = myIMU.readFloatAccelZ();
@@ -150,49 +170,43 @@ void loop()
     float accelZ = (aZ - 1.0) * gravity; // 减去1g重力
     
     // 只有当加速度超过阈值时才计算位移（减少噪声）
-    if (abs(accelX) > accelerationThreshold || abs(accelY) > accelerationThreshold || abs(accelZ) > accelerationThreshold) {
-      // 计算速度 (v = v0 + a*t)
-      velocityX += accelX * deltaTime;
-      velocityY += accelY * deltaTime;
-      velocityZ += accelZ * deltaTime;
+    // if (abs(accelX) > accelerationThreshold || abs(accelY) > accelerationThreshold || abs(accelZ) > accelerationThreshold) {
+    //   // 计算速度 (v = v0 + a*t)
+    //   velocityX += accelX * deltaTime;
+    //   velocityY += accelY * deltaTime;
+    //   velocityZ += accelZ * deltaTime;
       
-      // 计算位移 (s = s0 + v*t + 0.5*a*t²)
-      displacementX += velocityX * deltaTime + 0.5 * accelX * deltaTime * deltaTime;
-      displacementY += velocityY * deltaTime + 0.5 * accelY * deltaTime * deltaTime;
-      displacementZ += velocityZ * deltaTime + 0.5 * accelZ * deltaTime * deltaTime;
-    } else {
-      // 低于阈值时逐渐减速（模拟摩擦力）
-      velocityX *= 0.95;
-      velocityY *= 0.95;
-      velocityZ *= 0.95;
-    }
+    //   // 计算位移 (s = s0 + v*t + 0.5*a*t²)
+    //   displacementX += velocityX * deltaTime + 0.5 * accelX * deltaTime * deltaTime;
+    //   displacementY += velocityY * deltaTime + 0.5 * accelY * deltaTime * deltaTime;
+    //   displacementZ += velocityZ * deltaTime + 0.5 * accelZ * deltaTime * deltaTime;
+    // } else {
+    //   // 低于阈值时逐渐减速（模拟摩擦力）
+    //   velocityX *= 0.95;
+    //   velocityY *= 0.95;
+    //   velocityZ *= 0.95;
+    // }
     
     lastTime = currentTime;
     
-    // 初始化缓冲区数据，格式为：DISP:位移X,位移Y,位移Z;VEL:速度X,速度Y,速度Z;ACC:加速度X,加速度Y,加速度Z
+    // 初始化缓冲区数据，格式为：ACC:加速度X,加速度Y,加速度Z
     char buffer[128];
-    sprintf(buffer, "DISP:%.3f,%.3f,%.3f;VEL:%.3f,%.3f,%.3f;ACC:%.3f,%.3f,%.3f\n", 
-            displacementX, displacementY, displacementZ,
-            velocityX, velocityY, velocityZ,
+    sprintf(buffer, "ACC:%.3f,%.3f,%.3f\n", 
             accelX, accelY, accelZ);
-    
+    record_bigger_acc(accelX,accelY,accelZ);
     // 往BLEUART写数据
     bleuart.write(buffer, strlen(buffer));
     
-    // 串口输出位移信息
-    Serial.print("位移单位(cm) X: "); Serial.print(displacementX*100, 3);
-    Serial.print(" Y: "); Serial.print(displacementY*100, 3);
-    Serial.print(" Z: "); Serial.println(displacementZ*100, 3);
-
-    // Serial.print("加速度 X: "); Serial.print(accelX, 3);
-    // Serial.print(" Y: "); Serial.print(accelY, 3);
-    // Serial.print(" Z: "); Serial.println(accelZ, 3);
-    delay(500);
+    delay(50);
     // 定期重置位移数据，防止累积误差
     if (currentTime - lastResetTime > resetInterval) {
-      resetDisplacement();
+      // resetDisplacement();
+      bigger_accelX = 0;
+      bigger_accelY = 0;
+      bigger_accelZ = 0;
       lastResetTime = currentTime;
     }
+
   }
 
   // //Gyroscope

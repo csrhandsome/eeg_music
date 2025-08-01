@@ -2,16 +2,17 @@
 #include "DataFilter.h"
 using namespace DataFilter;
 // 定义引脚
-#define TRIG_PIN A0  // 超声波 trig 引脚
-#define ECHO_PIN A1  // 超声波 echo 引脚
+// 过去的引脚，更换了引脚
+// #define TRIG_PIN A0  // 超声波 trig 引脚
+// #define ECHO_PIN A1  // 超声波 echo 引脚
 #define POT1_PIN A7  // 滑动电位器引脚(DURATION)
 #define POT2_PIN A5  // 旋转电位器引脚(调)
 #define POT3_PIN A4  // 旋转电位器引脚（灯带亮度）
 #define BUTTON_PIN 4 // 按钮引脚
 #define LED_PIN 6    // RGB 灯引脚
 #define MAX_LED 12   // 定义 RGB 灯的数量为 12 个
-#define URTRIG 5     // 温度超声波引脚
-#define URECHO 3     // PWM输出0-50000US，每50US代表1cm
+#define URTRIG A0     // 温度超声波引脚
+#define URECHO A1    // PWM输出0-50000US，每50US代表1cm
 
 // 创建 NeoPixel 对象
 Adafruit_NeoPixel strip = Adafruit_NeoPixel(MAX_LED, LED_PIN, NEO_RGB + NEO_KHZ800);
@@ -93,17 +94,17 @@ float a_minor_frequencies[NUM_NOTES] = {
 int toggleState = 0;       // 切换状态，初始为0
 int lastButtonState = HIGH; // 上一次按钮状态，初始为高电平（未按下）
 
-// 超声波测距函数
-float checkdistance() {
-  digitalWrite(TRIG_PIN, LOW);
-  delayMicroseconds(2);
-  digitalWrite(TRIG_PIN, HIGH);
-  delayMicroseconds(10);
-  digitalWrite(TRIG_PIN, LOW);
-  float distance = pulseIn(ECHO_PIN, HIGH) / 58.00;
-  delay(10);
-  return distance;
-}
+// // 超声波测距函数
+// float checkdistance() {
+//   digitalWrite(URTRIG, LOW);
+//   delayMicroseconds(2);
+//   digitalWrite(TRIG_PIN, HIGH);
+//   delayMicroseconds(10);
+//   digitalWrite(TRIG_PIN, LOW);
+//   float distance = pulseIn(ECHO_PIN, HIGH) / 58.00;
+//   delay(10);
+//   return distance;
+// }
 
 float checkdistance_newsensor() {
   digitalWrite(URTRIG, LOW);
@@ -159,8 +160,9 @@ void mapFrequencyToColor(float frequency) {
 }
 
 void setup() {
-  pinMode(TRIG_PIN, OUTPUT);
-  pinMode(ECHO_PIN, INPUT);
+  // 过去的引脚，更换了引脚
+  pinMode(URTRIG, OUTPUT);
+  pinMode(URECHO, INPUT);
   pinMode(POT1_PIN, INPUT);
   pinMode(POT2_PIN, INPUT);
   pinMode(POT3_PIN, INPUT);
@@ -193,13 +195,15 @@ void loop() {
   // 现在的硬件很好，不需要过滤突然变化了 
   // float distance = filterSuddenChange(raw_distance);  // 过滤突然变化
   
+  // 对于距离到固定的音高的代码
   int note_index;
-  if (distance < 10.0) {
+  if (distance < 5.0) {
     note_index = 0;
   } else if (distance >= 50.0) {
     note_index = NUM_NOTES - 1;
   } else {
-    note_index = floor((distance - 5.0) / ((45.0 - 5.0) / (NUM_NOTES)));
+    // ceil 向上取整,这里不会数组溢出
+    note_index = ceil((distance - 5.0) / ((50.0 - 5.0) / (NUM_NOTES)));
     if (note_index <= 0) note_index = 0;
     if (note_index >= NUM_NOTES) note_index = NUM_NOTES - 1;
   }
@@ -207,9 +211,11 @@ void loop() {
   int light_index;
   if (distance < 10.0) {
     light_index = 0;
-  } else if (distance >= 50.0) {
+  } 
+  else if (distance >= 50.0) {
     light_index = NUM_NOTES - 1;
   } else {
+    // floor 向下取整
     light_index = floor((distance - 10.0) / ((50.0 - 10.0) / (NUM_NOTES)));
     if (light_index <= 0) light_index = 0;
     if (light_index >= NUM_NOTES) light_index = NUM_NOTES - 1;

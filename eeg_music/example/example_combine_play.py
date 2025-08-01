@@ -5,6 +5,7 @@ import asyncio
 import threading
 from eeg_music.reader.ArduinoSerialReader import ArduinoSerialReader
 from eeg_music.reader.MindwaveSerialReader import MindwaveSerialReader
+from eeg_music.reader.Esp32BluetoothReader import Esp32BluetoothReader
 from eeg_music.audio.MusicPlayer import MusicPlayer
 from eeg_music.audio.MusicDataRecorder import MusicDataRecorder
 from eeg_music.util.map import map_to_frequency
@@ -47,9 +48,9 @@ def combine_play_by_rate():
     parser.add_argument('--mindwave_baudrate', type=int, default=57600,help='Mindwave串口设备路径')
     parser.add_argument('-d', '--duration', type=int, help='演奏持续时间（秒），默认持续到中断')
     parser.add_argument('-i', '--instrument', default='piano', choices=['piano', 'violin', 'trumpet', 'guzheng'], help='乐器音色选择')
-    parser.add_argument('-r', '--rate', type=float, default=0.35, help='播放速率(秒),默认0.35秒一个音符')
+    parser.add_argument('-r', '--rate', type=float, default=0.5, help='播放速率(秒),默认0.04秒一个音符')
     parser.add_argument('-m', '--max-sounds', type=int, default=100, help='最大同时存在的声音对象数量')
-    
+    parser.add_argument('--with-esp32', action='store_true', help='启用ESP32数据读取器')
     args = parser.parse_args()
     
 
@@ -69,11 +70,19 @@ def combine_play_by_rate():
             baudrate=args.mindwave_baudrate,
             name="default"
         )
-    runner = KNN_Runner(mindwave_reader)
+    # 创建esp32读取器
+    if args.with_esp32:
+        imu_reader = Esp32BluetoothReader()
+        imu_thread = threading.Thread(target=lambda: asyncio.run(imu_reader.connect()), daemon=True)
+        imu_thread.start()
+        args.rate=0.01
     
+    # 创建KNN_Runner实例
+    runner = KNN_Runner(mindwave_reader)
     
     # 创建FlaskServer实例
     flaskserver = FlaskServer()
+    # 设置数据读取器
     flaskserver.set_data_readers(arduino_reader, mindwave_reader)
     
     # 启动flask的WebSocket服务器线程
@@ -106,86 +115,90 @@ def combine_play_by_rate():
                     raw_line = arduino_reader.serial.readline()
                     try:
                         line = raw_line.decode('utf-8').strip()
-                        # 避免处理重复数据
-                        if line and line != last_processed_line:
-                            arduino_reader._parse_data(line)
-                            last_processed_line = line
+                        # 避免处理重复数据(7月31日决定不避免了，有新的传感器)
+                        # if line and line != last_processed_line:
+                        arduino_reader._parse_data(line)
+                        last_processed_line = line
+                        
+                        # 获取当前数据
+                        arduino_data = arduino_reader.current_data
+                        mindwave_data = mindwave_reader.current_data
+                        current_time = time.time()
+                        
+                        # 限制播放频率 相当于固定时间弹一次
+                        # if current_time - last_play_time >= args.rate:
+                        if  current_time - last_play_time >= args.rate:
+                            distance = arduino_data['distance']
+                            if arduino_data['freq'] > 0:
+                                # 使用Arduino提供的频率
+                                freq = arduino_data['freq']
+                            else:
+                                # 或者使用距离映射到频率
+                                freq = map_to_frequency(distance, 0, 100)
                             
-                            # 获取当前数据
-                            arduino_data = arduino_reader.current_data
-                            mindwave_data = mindwave_reader.current_data
-                            current_time = time.time()
+                            # 安全处理电压值
+                            voltage = min(max(arduino_data['potentiometer'], 0), 5)
+                            voltage = voltage - 2.5 # 变得可正可负
+                            # 检测脑波的attention
+                            attention = mindwave_data['attention']
                             
-                            # 限制播放频率
-                            if current_time - last_play_time >= args.rate:
-                                distance = arduino_data['distance']
-                                if arduino_data['freq'] > 0:
-                                    # 使用Arduino提供的频率
-                                    freq = arduino_data['freq']
-                                else:
-                                    # 或者使用距离映射到频率
-                                    freq = map_to_frequency(distance, 0, 100)
+                            # 添加duration的映射
+                            # 根据传感器数据动态调整音符持续时间
+                            addition_duration = 1.5 + (voltage / 5) * 0.5  # 0.75-1.75秒
+                            # 检查button_state
+                            button_state = arduino_data['button_state']
+                            # 为不同乐器调整持续时间策略
+                            if args.instrument == 'piano':
+                                # 钢琴音符可以短一些
+                                duration = 1.0+addition_duration
+                            elif args.instrument == 'violin':
+                                # 管弦乐器需要更长的持续时间
+                                duration = 1.7+addition_duration
+                            elif args.instrument == 'trumpet':
+                                duration = 1.5+addition_duration
+                            elif args.instrument == 'guzheng':
+                                duration = 1.5+addition_duration    
+                            
+                            # 添加intensity的映射，扩大范围使变化更明显
+                            intensity = 0.5 + (attention / 100) * 0.2  # 范围从0.3到1.0
+                            
+                            # 根据button来决定是否获取当前情绪
+                            # 如果button为0，则使用之前的mood，如果为1，则使用当前的mood
+                            if button_state == 1:
+                                runner.predict_mood()
+                                mood = mindwave_reader.current_data['mood']
+                                prev_mood = mood
+                            else:
+                                mood = prev_mood
+                                # 同步mood到mindwave_reader，确保前后端数据一致
+                                mindwave_reader.set_mood(mood)
                                 
-                                # 安全处理电压值
-                                voltage = min(max(arduino_data['potentiometer'], 0), 5)
-                                voltage = voltage - 2.5 # 变得可正可负
-                                # 检测脑波的attention
-                                attention = mindwave_data['attention']
-                                
-                                # 添加duration的映射
-                                # 根据传感器数据动态调整音符持续时间
-                                addition_duration = 1.5 + (voltage / 5) * 0.5  # 0.75-1.75秒
-                                # 检查button_state
-                                button_state = arduino_data['button_state']
-                                # 为不同乐器调整持续时间策略
-                                if args.instrument == 'piano':
-                                    # 钢琴音符可以短一些
-                                    duration = 1.0+addition_duration
-                                elif args.instrument == 'violin':
-                                    # 管弦乐器需要更长的持续时间
-                                    duration = 1.7+addition_duration
-                                elif args.instrument == 'trumpet':
-                                    duration = 1.5+addition_duration
-                                elif args.instrument == 'guzheng':
-                                    duration = 1.5+addition_duration    
-                               
-                                # 添加intensity的映射，扩大范围使变化更明显
-                                intensity = 0.5 + (attention / 100) * 0.2  # 范围从0.3到1.0
-                                
-                                # 根据button来决定是否获取当前情绪
-                                # 如果button为0，则使用之前的mood，如果为1，则使用当前的mood
-                                if button_state == 1:
-                                    runner.predict_mood()
-                                    mood = mindwave_reader.current_data['mood']
-                                    prev_mood = mood
-                                else:
-                                    mood = prev_mood
-                                    # 同步mood到mindwave_reader，确保前后端数据一致
-                                    mindwave_reader.set_mood(mood)
-                                    
-                                if mood == 0:
-                                    instrument = 'piano'
-                                elif mood == 1:
-                                    instrument = 'violin'
-                                elif mood == 2:
-                                    instrument = 'guitar'
-                                elif mood == 3:
-                                    instrument = 'guzheng'
+                            if mood == 0:
+                                instrument = 'piano'
+                            elif mood == 1:
+                                instrument = 'violin'
+                            elif mood == 2:
+                                instrument = 'guitar'
+                            elif mood == 3:
+                                instrument = 'guzheng'
 
+                            # 7.30 添加了imu的触发条件（现在由外层时间控制）
+                            if distance < 50 and (imu_reader.get_trigger_status() if args.with_esp32 else True):
+                                # 检查录制状态，只有在录制状态下才记录音符
+                                if flaskserver.is_recording_active():
+                                    recorder.record_note(freq, duration, instrument, intensity=intensity)
+                                    # print(f"录制音符: 频率 {freq:.2f} Hz, 持续时间 {duration:.2f}秒")
+                                # else:
+                                #     print(f"播放音符: 频率 {freq:.2f} Hz, 持续时间 {duration:.2f}秒 (未录制)")
                                 
-                                if distance < 50 :
-                                    # 检查录制状态，只有在录制状态下才记录音符
-                                    if flaskserver.is_recording_active():
-                                        recorder.record_note(freq, duration, instrument, intensity=intensity)
-                                        # print(f"录制音符: 频率 {freq:.2f} Hz, 持续时间 {duration:.2f}秒")
-                                    # else:
-                                    #     print(f"播放音符: 频率 {freq:.2f} Hz, 持续时间 {duration:.2f}秒 (未录制)")
-                                    
-                                    # 始终播放音符，不管录制状态
-                                    player.play_note(freq, duration, instrument, intensity=intensity, 
-                                                     wait=False,playback_mode="truncate")
-                                # 更新上次播放时间
-                                last_play_time = current_time
+                                # 始终播放音符，不管录制状态
+                                player.play_note(freq, duration, instrument, intensity=intensity, 
+                                                    wait=False,playback_mode="truncate")
+                                # 触发了之后resetimu的触发状态
+                                if args.with_esp32:
+                                    imu_reader.reset_trigger_status()
+                            # 更新上次播放时间
+                            last_play_time = current_time
                     except UnicodeDecodeError:
                         pass
                 
@@ -194,8 +207,8 @@ def combine_play_by_rate():
                     recorder.save_to_file()
                     break
                     
-                # 增加休眠时间，减少CPU占用
-                time.sleep(0.03)
+                # 减少休眠时间，提高响应性
+                # time.sleep(0.01)
                 
         except KeyboardInterrupt:
             print("\n停止演奏")
@@ -203,7 +216,13 @@ def combine_play_by_rate():
             # 关闭连接
             recorder.save_to_file()
             arduino_reader.disconnect()
+            if args.with_esp32:
+                # 停止ESP32连接
+                imu_reader.stop_connection()
+                imu_thread.join(timeout=2)  # 等待ESP32线程结束，最多等2秒
+            
             print(f"播放器中的声音对象数量: {len(player.sound_objects)}")
+            print("资源清理完成")
     else:
         print("无法连接到Arduino设备,请检查连接或指定正确的端口")
 

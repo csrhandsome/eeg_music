@@ -17,10 +17,18 @@ class MusicPlayer:
         """
         self.sound_objects = []  # 存储声音对象
         self.MAX_SOUNDS = max_sounds
+        self.preloaded_sounds = {}  # 预加载的声音缓存
         
-        # 确保pygame初始化
+        # 优化pygame mixer设置以支持高频播放
         if not pygame.mixer.get_init():
-            pygame.mixer.init(frequency=44100, size=-16, channels=1)
+            # 设置更多通道，减少缓冲区大小以降低延迟
+            pygame.mixer.pre_init(frequency=44100, size=-16, channels=2, buffer=256)
+            pygame.mixer.init()
+            # 设置更多同时播放通道
+            pygame.mixer.set_num_channels(32)
+            
+        # 预加载音频文件以提高性能
+        self._preload_instrument_sounds()
             
         # 导入音阶数据
         try:
@@ -33,6 +41,22 @@ class MusicPlayer:
             self.scales_available = False
             self.instrument_scales = {}
             self.traditional_scale = {}
+    
+    def _preload_instrument_sounds(self):
+        """预加载所有乐器的音频文件以提高播放性能"""
+        instruments = ['piano', 'violin', 'trumpet', 'guzheng', 'guitar']
+        frequencies = ['261.63', '293.66', '329.63', '349.23', '392.0', '440.0', '493.88', '523.25', '587.33', '659.25', '698.46', '739.99', '783.99', '880.0', '987.77', '1046.5']
+        
+        for instrument in instruments:
+            self.preloaded_sounds[instrument] = {}
+            for freq in frequencies:
+                wav_file_path = f"data/instruments/{instrument}/{freq}.wav"
+                if os.path.exists(wav_file_path):
+                    try:
+                        self.preloaded_sounds[instrument][freq] = pygame.mixer.Sound(wav_file_path)
+                    except Exception as e:
+                        print(f"无法预加载 {wav_file_path}: {e}")
+        # print(f"预加载完成，共加载 {sum(len(sounds) for sounds in self.preloaded_sounds.values())} 个音频文件")
     
     def play_generated_note(self, freq, duration=0.5, instrument="piano", intensity=0.8, wait=True):
         """播放单个电子合成器音符
@@ -66,7 +90,7 @@ class MusicPlayer:
             pygame.time.wait(int(duration * 1000))
     
     def play_wav_note(self, freq, duration=0.5, instrument="piano", intensity=0.8, wait=True, playback_mode="truncate"):
-        """播放WAV文件中的音符
+        """播放WAV文件中的音符（使用预加载的音频）
         
         参数:
             freq: 频率标识符 (用于构建文件路径)
@@ -78,11 +102,25 @@ class MusicPlayer:
                 - "truncate": 完整播放但在duration时间点停止 (推荐，保持音质)
                 - "speedup": 在duration时间内快进播放完整个4秒文件 (会改变音调)
         """
-        wav_file_path = f"data/instruments/{instrument}/{freq}.wav"
+        # 优先使用预加载的声音
+        sound = None
+        freq_str = str(freq)
+        
+        if instrument in self.preloaded_sounds and freq_str in self.preloaded_sounds[instrument]:
+            sound = self.preloaded_sounds[instrument][freq_str]
+        else:
+            # 回退到动态加载
+            wav_file_path = f"data/instruments/{instrument}/{freq}.wav"
+            try:
+                sound = pygame.mixer.Sound(wav_file_path)
+            except FileNotFoundError:
+                print(f"错误: 找不到文件 {wav_file_path}")
+                return
+            except Exception as e:
+                print(f"播放WAV文件时出错: {e}")
+                return
+        
         try:
-            # 加载WAV文件
-            sound = pygame.mixer.Sound(wav_file_path)
-            
             # 获取原始文件长度
             original_length = sound.get_length()  # 应该是约4秒
             
@@ -163,11 +201,8 @@ class MusicPlayer:
             if len(self.sound_objects) > self.MAX_SOUNDS:
                 self.sound_objects = self.sound_objects[-self.MAX_SOUNDS:]
                 
-            # print(f"播放WAV音符: {wav_file_path}, 强度: {intensity:.2f}, 实际持续时间: {actual_duration:.2f}秒")
+            # print(f"播放WAV音符: 强度: {intensity:.2f}, 实际持续时间: {actual_duration:.2f}秒")
             
-        except FileNotFoundError:
-            print(f"错误: 找不到文件 {wav_file_path}")
-            return
         except Exception as e:
             print(f"播放WAV文件时出错: {e}")
             return
@@ -191,10 +226,13 @@ class MusicPlayer:
             with open(csv_file_path, 'r', encoding='utf-8') as file:
                 reader = csv.DictReader(file)
                 
-                start_time = time.time()
-                last_timestamp = 0
+                # 读取所有行并按timestamp排序
+                rows = list(reader)
+                rows.sort(key=lambda r: float(r.get('timestamp', 0)))
                 
-                for row in reader:
+                last_timestamp = None
+                
+                for row in rows:
                     try:
                         # 解析音符数据
                         freq = float(row.get('freq', 0))
@@ -204,7 +242,7 @@ class MusicPlayer:
                         
                         # 解析时间戳，计算相对延迟
                         current_timestamp = float(row.get('timestamp', 0))
-                        if last_timestamp > 0:
+                        if last_timestamp is not None:
                             wait_time = current_timestamp - last_timestamp
                             if wait_time > 0:
                                 time.sleep(min(wait_time, 2.0))  # 最大等待2秒

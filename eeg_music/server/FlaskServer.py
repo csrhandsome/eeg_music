@@ -482,19 +482,20 @@ class FlaskServer:
                         mindwave_data = self.mindwave_reader.current_data
                         data_to_send.update(mindwave_data)
                     
-                    # 检查数据是否有变化（简单的变化检测）
-                    if data_to_send != self.last_data:
-                        data_changed = True
-                        self.last_data = data_to_send.copy()
+                    # # 检查数据是否有变化（简单的变化检测）
+                    # if data_to_send != self.last_data:
+                    #     data_changed = True
+                    #     self.last_data = data_to_send.copy()
                     
-                    # 只有数据有变化时才发送
-                    if data_changed and data_to_send:
+                    # 只有数据有变化时才发送(7.30修改为不检查数据变化)
+                    # if data_changed and data_to_send:
+                    if data_to_send:
                         data_to_send['timestamp'] = time.time()
                         # 使用SocketIO广播EEG数据 - 模拟原WebSocket的onmessage
                         self.socketio.emit('message', data_to_send)
                     
                     # 降低发送频率到30Hz，减少CPU占用 - 与原WebServer一致
-                    time.sleep(0.033)  # 约30Hz
+                    time.sleep(0.003)  # 约30Hz
                     
                 except Exception as e:
                     print(f"数据广播出错: {e}")
@@ -619,8 +620,8 @@ class FlaskServer:
             # 保存生成的音乐到文件
             filename = current_reader.save_to_csv()
             
-            # 播放生成的音乐
-            self._play_ai_generated_music(music_data)
+            # 播放生成的音乐 8.2修改为不播放
+            # self._play_ai_generated_music(music_data)
             
             # 发送可视化数据到前端
             self._send_ai_music_visualization_data(music_data)

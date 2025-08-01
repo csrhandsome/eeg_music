@@ -11,7 +11,7 @@ class DeepseekReader:
     可以发送消息给DeepSeek AI并接收符合音乐格式的响应
     """
     
-    def __init__(self, api_key="sk-eb0ed891cd094d738204216a561fcd6d", session_name="ai_music"):
+    def __init__(self, api_key="sk-b7c2672fb14b44a380efa5596933033c", session_name="ai_music"):
         """
         初始化DeepSeek读取器
         
@@ -92,13 +92,13 @@ class DeepseekReader:
             system_prompt = f"""你是一个专业的音乐生成助手。用户会给你描述或要求，你需要根据内容生成一个完整的音乐片段。
 
 重要要求：
-1. 必须生成至少100个音符的完整序列，创造一个有意义的音乐片段
+1. 必须生成至少100个音符的完整序列,创造一个有意义的音乐片段
 2. 音符之间要有音乐逻辑性，形成旋律线条
 3. 根据用户描述的情感或风格调整音符选择
 4. 每个音符包含以下信息：
    - 音符名称 (C4, C#4, D4, D#4, E4, F4, F#4, G4, G#4, A4, A#4, B4, C5, C#5, D5, D#5, E5, F5, F#5, G5, G#5, A5, A#5, B5等)
    - 持续时间 (0.3-2.0秒之间的小数,钢琴在0.8左右,弦乐器在1.5左右,管乐器在1.0左右)
-   - 乐器 (piano, violin, guitar, guzheng之一)
+   - 乐器 (piano, violin, guitar, guzheng,根据用户描述的音乐情绪选择乐器，可以是一种乐器也可以是多种乐器)
    - 强度 (0.1-1.0之间的小数)
    - 时间戳 (从0.0开始，表示该音符开始播放的时间点，单位为秒)
 
@@ -113,26 +113,26 @@ class DeepseekReader:
 
 请生成一个完整的音乐片段示例(至少100个音符):
 NOTE: 0.0 C4 0.8 piano 0.8
-NOTE: 0.9 D4 0.6 piano 0.7
-NOTE: 1.6 E4 0.8 piano 0.8
-NOTE: 2.5 F4 1.0 violin 0.6
-NOTE: 3.6 G4 0.7 violin 0.7
-NOTE: 4.4 A4 0.9 violin 0.8
-NOTE: 5.4 G4 0.5 piano 0.6
-NOTE: 6.0 F4 0.8 piano 0.7
-NOTE: 6.9 E4 1.2 guzheng 0.5
-NOTE: 8.2 D4 0.6 guzheng 0.6
-NOTE: 8.9 C4 1.0 piano 0.8
-NOTE: 10.0 E4 0.7 guitar 0.7
-NOTE: 10.8 G4 0.8 guitar 0.8
-NOTE: 11.7 C5 1.1 violin 0.9
-NOTE: 12.9 B4 0.6 violin 0.7
-NOTE: 13.6 A4 0.8 piano 0.8
-NOTE: 14.5 G4 0.9 piano 0.7
-NOTE: 15.5 F4 0.7 guzheng 0.6
-NOTE: 16.3 E4 0.8 guzheng 0.7
-NOTE: 17.2 D4 1.0 piano 0.8
-NOTE: 18.3 C4 1.5 piano 0.9
+NOTE: 0.2 D4 0.6 piano 0.7
+NOTE: 0.6 E4 0.8 piano 0.8
+NOTE: 1.0 F4 1.0 violin 0.6
+NOTE: 1.6 G4 0.7 violin 0.7
+NOTE: 2.2 A4 0.9 violin 0.8
+NOTE: 2.8 G4 0.5 piano 0.6
+NOTE: 3.2 F4 0.8 piano 0.7
+NOTE: 3.8 E4 1.2 guzheng 0.5
+NOTE: 4.6 D4 0.6 guzheng 0.6
+NOTE: 5.0 C4 1.0 piano 0.8
+NOTE: 5.6 E4 0.7 guitar 0.7
+NOTE: 6.2 G4 0.8 guitar 0.8
+NOTE: 6.8 C5 1.1 violin 0.9
+NOTE: 7.6 B4 0.6 violin 0.7
+NOTE: 8.0 A4 0.8 piano 0.8
+NOTE: 8.6 G4 0.9 piano 0.7
+NOTE: 9.2 F4 0.7 guzheng 0.6
+NOTE: 9.8 E4 0.8 guzheng 0.7
+NOTE: 10.4 D4 1.0 piano 0.8
+NOTE: 11.0 C4 1.5 piano 0.9
 
 现在，根据用户的具体描述生成一个类似长度或更长的音符序列，确保音乐的连贯性和表现力。"""
 
@@ -327,7 +327,8 @@ NOTE: 18.3 C4 1.5 piano 0.9
         try:
             import os
             import csv
-            
+            import copy  # 新增导入
+
             # 确保目录存在
             data_dir = 'data/music_notes'
             if not os.path.exists(data_dir):
@@ -335,12 +336,19 @@ NOTE: 18.3 C4 1.5 piano 0.9
             
             filepath = os.path.join(data_dir, filename)
             
+            # Normalize timestamps to start from 0
+            normalized_data = copy.deepcopy(self.music_data_buffer)
+            if normalized_data:
+                min_ts = min(r['timestamp'] for r in normalized_data)
+                for r in normalized_data:
+                    r['timestamp'] -= min_ts
+            
             with open(filepath, 'w', newline='', encoding='utf-8') as csvfile:
                 fieldnames = ['duration', 'freq', 'instrument', 'intensity', 'note_name', 'session_name', 'timestamp']
                 writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
                 
                 writer.writeheader()
-                for record in self.music_data_buffer:
+                for record in normalized_data:  # 使用normalized_data
                     writer.writerow(record)
             
             print(f"音乐数据已保存到: {filepath}")
