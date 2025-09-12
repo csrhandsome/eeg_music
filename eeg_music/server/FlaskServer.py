@@ -624,7 +624,7 @@ class FlaskServer:
             # self._play_ai_generated_music(music_data)
             
             # 发送可视化数据到前端
-            self._send_ai_music_visualization_data(music_data)
+            # self._send_ai_music_visualization_data(music_data)
             
             # 发送成功响应
             self.socketio.emit('ai_music_confirmation', {

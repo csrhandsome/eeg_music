@@ -1,0 +1,25 @@
+[project]
+name = "eeg-music"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "aiohttp>=3.12.15",
+    "bleak>=1.1.1",
+    "fastapi>=0.116.1",
+    "flask>=3.1.2",
+    "flask-cors>=6.0.1",
+    "flask-socketio>=5.5.1",
+    "matplotlib>=3.10.6",
+    "numpy>=2.3.3",
+    "openai>=1.107.1",
+    "pandas>=2.3.2",
+    "pygame>=2.6.1",
+    "pyserial>=3.5",
+    "scikit-learn>=1.7.2",
+    "seaborn>=0.13.2",
+    "torch>=2.8.0",
+    "tqdm>=4.67.1",
+    "uvicorn>=0.35.0",
+]
