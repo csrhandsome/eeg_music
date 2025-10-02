@@ -1,154 +1,182 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>EEG音乐系统 - 欢迎页面</title>
     <!-- 引入双层堆叠按钮样式 -->
-    <link rel="stylesheet" href="styles/stacked-button.css">
+    <link rel="stylesheet" href="styles/stacked-button.css" />
     <!-- 引入背景样式 -->
-    <link rel="stylesheet" href="styles/body_background.css">
+    <link rel="stylesheet" href="styles/body_background.css" />
     <!-- 引入背景增强脚本 -->
     <script src="scripts/background_enhancer.js"></script>
     <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
 
-        .welcome-container {
-            text-align: center;
-            z-index: 10; /* 确保内容在背景之上 */
-            position: relative;
-        }
+      .welcome-container {
+        text-align: center;
+        z-index: 10; /* 确保内容在背景之上 */
+        position: relative;
+      }
 
-        .title {
-            font-size: 3rem;
-            font-weight: bold;
-            color: #4a4a4a; /* 在浅色背景上，深色文字更易读 */
-            text-shadow: 0 0 10px rgba(255, 255, 255, 0.5); /* 调整阴影以适应新背景 */
-            margin-bottom: 20px;
-            animation: glow 2s ease-in-out infinite alternate;
-        }
+      .title {
+        font-size: 3rem;
+        font-weight: bold;
+        color: #4a4a4a; /* 在浅色背景上，深色文字更易读 */
+        text-shadow: 0 0 10px rgba(255, 255, 255, 0.5); /* 调整阴影以适应新背景 */
+        margin-bottom: 20px;
+        animation: glow 2s ease-in-out infinite alternate;
+      }
 
-        @keyframes glow {
-            from {
-                text-shadow: 0 0 10px rgba(255, 255, 255, 0.5), 0 0 15px rgba(255, 255, 255, 0.4), 0 0 20px rgba(255, 255, 255, 0.3);
-            }
-            to {
-                text-shadow: 0 0 15px rgba(255, 255, 255, 0.7), 0 0 25px rgba(255, 255, 255, 0.6), 0 0 35px rgba(255, 255, 255, 0.5);
-            }
+      @keyframes glow {
+        from {
+          text-shadow: 0 0 10px rgba(255, 255, 255, 0.5),
+            0 0 15px rgba(255, 255, 255, 0.4), 0 0 20px rgba(255, 255, 255, 0.3);
         }
+        to {
+          text-shadow: 0 0 15px rgba(255, 255, 255, 0.7),
+            0 0 25px rgba(255, 255, 255, 0.6), 0 0 35px rgba(255, 255, 255, 0.5);
+        }
+      }
 
-        .subtitle {
-            font-size: 1.5rem;
-            color: #5a5a5a; /* 调整颜色以适应新背景 */
-            margin-bottom: 60px;
-            text-shadow: 0 1px 2px rgba(255, 255, 255, 0.3); /* 调整阴影 */
-        }
+      .subtitle {
+        font-size: 1.5rem;
+        color: #5a5a5a; /* 调整颜色以适应新背景 */
+        margin-bottom: 60px;
+        text-shadow: 0 1px 2px rgba(255, 255, 255, 0.3); /* 调整阴影 */
+      }
 
-        .button-container {
-            display: flex;
-            flex-direction: column;
-            gap: 30px;
-            align-items: center;
-        }
+      .button-container {
+        display: flex;
+        flex-direction: column;
+        gap: 30px;
+        align-items: center;
+      }
 
-        /* 移除了 .main-button::after 和 @keyframes buttonBreathe，如果需要可以保留或修改 */
-        /* 如果希望按钮内部也有动态效果，可以保留并调整 .main-button::after 的样式 */
-        /* 例如，将其背景改为与新背景协调的颜色 */
-        .loading {
-            display: none;
-            color: #4a4a4a; /* 调整颜色以适应新背景 */
-            font-size: 1.2rem;
-            margin-top: 20px;
-        }
+      /* 移除了 .main-button::after 和 @keyframes buttonBreathe，如果需要可以保留或修改 */
+      /* 如果希望按钮内部也有动态效果，可以保留并调整 .main-button::after 的样式 */
+      /* 例如，将其背景改为与新背景协调的颜色 */
+      .loading {
+        display: none;
+        color: #4a4a4a; /* 调整颜色以适应新背景 */
+        font-size: 1.2rem;
+        margin-top: 20px;
+      }
 
-        .spinner {
-            border: 3px solid rgba(74, 74, 74, 0.3); /* 调整颜色 */
-            border-radius: 50%;
-            border-top: 3px solid #4a4a4a; /* 调整颜色 */
-            width: 30px;
-            height: 30px;
-            animation: spin 1s linear infinite;
-            margin: 10px auto;
-        }
+      .spinner {
+        border: 3px solid rgba(74, 74, 74, 0.3); /* 调整颜色 */
+        border-radius: 50%;
+        border-top: 3px solid #4a4a4a; /* 调整颜色 */
+        width: 30px;
+        height: 30px;
+        animation: spin 1s linear infinite;
+        margin: 10px auto;
+      }
 
-        @keyframes spin {
-            0% { transform: rotate(0deg); }
-            100% { transform: rotate(360deg); }
+      @keyframes spin {
+        0% {
+          transform: rotate(0deg);
         }
+        100% {
+          transform: rotate(360deg);
+        }
+      }
     </style>
-</head>
-<body>
+  </head>
+  <body>
     <div class="welcome-container">
-        <!-- <h1 class="title">心律乐动</h1> -->
-        
-        <div class="button-container">
-            <button class="stacked-button-container primary" onclick="startMainProgram()">
-                <div class="stacked-button-bottom"></div>
-                <div class="stacked-button-top">
-                    <div class="button-content">
-                        <img src="assets/music.svg" alt="音乐" style="width: 35px; height: 35px; margin-right: 8px; vertical-align: middle;" />
-                        心音演奏
-                    </div>
-                </div>
-            </button>
-            
-            <button class="stacked-button-container secondary" onclick="goToReplay()">
-                <div class="stacked-button-bottom"></div>
-                <div class="stacked-button-top">
-                    <div class="button-content">
-                        <img src="assets/history.svg" alt="心音轨迹" style="width: 35px; height: 35px; margin-right: 8px; vertical-align: middle;" />
-                        心音轨迹
-                    </div>
-                </div>
-            </button>
-        </div>
+      <!-- <h1 class="title">心律乐动</h1> -->
 
+      <div class="button-container">
+        <button
+          class="stacked-button-container primary"
+          onclick="startMainProgram()"
+        >
+          <div class="stacked-button-bottom"></div>
+          <div class="stacked-button-top">
+            <div class="button-content">
+              <img
+                src="assets/music.svg"
+                alt="音乐"
+                style="
+                  width: 35px;
+                  height: 35px;
+                  margin-right: 8px;
+                  vertical-align: middle;
+                "
+              />
+              心音演奏
+            </div>
+          </div>
+        </button>
 
-        <div class="loading" id="loading">
-            <div class="spinner"></div>
-            正在启动系统...
-        </div>
+        <button
+          class="stacked-button-container secondary"
+          onclick="goToReplay()"
+        >
+          <div class="stacked-button-bottom"></div>
+          <div class="stacked-button-top">
+            <div class="button-content">
+              <img
+                src="assets/history.svg"
+                alt="心音轨迹"
+                style="
+                  width: 35px;
+                  height: 35px;
+                  margin-right: 8px;
+                  vertical-align: middle;
+                "
+              />
+              心音轨迹
+            </div>
+          </div>
+        </button>
+      </div>
+
+      <div class="loading" id="loading">
+        <div class="spinner"></div>
+        正在启动系统...
+      </div>
     </div>
 
     <script>
-        // 移除了 createParticles 函数和 window.addEventListener('load', createParticles);
+      // 移除了 createParticles 函数和 window.addEventListener('load', createParticles);
 
-        function startMainProgram() {
-            const loading = document.getElementById('loading');
-            loading.style.display = 'block';
-            
-            // 动态获取服务器地址
-            const hostname = window.location.hostname;
-            const serverUrl = `http://${hostname}:5500/run_script`;
-            
-            console.log(`发送请求到: ${serverUrl}`);
-            
-            fetch(serverUrl, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({script: 'scripts/simple_play.sh'})
-            })
-            .then(response => response.json())
-            .then(data => {
-                console.log('脚本执行结果:', data);
-                window.location.href = 'music_game_p5.html';
-            })
-            .catch(error => {
-                console.error('脚本执行失败:', error);
-                window.location.href = 'music_game_p5.html';
-            });
-        }
+      function startMainProgram() {
+        const loading = document.getElementById("loading");
+        loading.style.display = "block";
 
-        function goToReplay() {
-            window.location.href = 'history.html';
-        }
+        // 动态获取服务器地址
+        const hostname = window.location.hostname;
+        const serverUrl = `http://${hostname}:5500/run_script`;
 
+        console.log(`发送请求到: ${serverUrl}`);
+
+        fetch(serverUrl, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ script: "scripts/simple_play.sh" }),
+        })
+          .then((response) => response.json())
+          .then((data) => {
+            console.log("脚本执行结果:", data);
+            window.location.href = "music_game_p5.html";
+          })
+          .catch((error) => {
+            console.error("脚本执行失败:", error);
+            window.location.href = "music_game_p5.html";
+          });
+      }
+
+      function goToReplay() {
+        window.location.href = "history.html";
+      }
     </script>
-</body>
+  </body>
 </html>
