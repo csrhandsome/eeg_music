@@ -1,6 +1,5 @@
 import time
 import argparse
-import pygame
 import asyncio
 import threading
 from eeg_music.reader.ArduinoSerialReader import ArduinoSerialReader

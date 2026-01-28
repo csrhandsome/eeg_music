@@ -1,11 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-
-"""
-EEG音乐系统 - FastAPI服务器
-基于FlaskServer.py,使用FastAPI + WebSocket替代Flask + Socket.IO,保持接口兼容性
-"""
-
 import os
 import json
 import time

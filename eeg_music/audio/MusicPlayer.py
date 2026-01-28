@@ -1,11 +1,13 @@
-import pygame
 import time
-import sys
 import os
 import csv
+from typing import Any, cast
 import numpy as np
 from eeg_music.audio.generate_wave import generate_instrument_wave
-import random
+from eeg_music.audio.audio_util import ensure_server, make_fader
+
+# sudo apt-get install -y libsndfile1-dev libportmidi-dev liblo-dev portaudio19-dev libjack-jackd2-dev 记得先用这个来更新系统的依赖
+import pyo
 
 
 class MusicPlayer:
@@ -20,14 +22,7 @@ class MusicPlayer:
         self.sound_objects = []  # 存储声音对象
         self.MAX_SOUNDS = max_sounds
         self.preloaded_sounds = {}  # 预加载的声音缓存
-
-        # 优化pygame mixer设置以支持高频播放
-        if not pygame.mixer.get_init():
-            # 设置更多通道，减少缓冲区大小以降低延迟
-            pygame.mixer.pre_init(frequency=44100, size=-16, channels=2, buffer=256)
-            pygame.mixer.init()
-            # 设置更多同时播放通道
-            pygame.mixer.set_num_channels(32)
+        self.server = ensure_server()
 
         # 预加载音频文件以提高性能
         self._preload_instrument_sounds()
@@ -73,7 +68,7 @@ class MusicPlayer:
                 wav_file_path = f"data/instruments/{instrument}/{freq}.wav"
                 if os.path.exists(wav_file_path):
                     try:
-                        self.preloaded_sounds[instrument][freq] = pygame.mixer.Sound(
+                        self.preloaded_sounds[instrument][freq] = pyo.SndTable(
                             wav_file_path
                         )
                     except Exception as e:
@@ -94,26 +89,32 @@ class MusicPlayer:
         """
         # 限制持续时间在合理范围内
         duration = min(max(duration, 0.1), 3.0)
+        intensity = min(max(intensity, 0.0), 1.0)
 
         # 生成波形
         samples = generate_instrument_wave(
             freq=freq, duration=duration, instrument=instrument, intensity=intensity
         )
-        sound = pygame.sndarray.make_sound(samples)
+        samples_array = np.asarray(samples, dtype=np.int16)
+        table = cast(Any, pyo.DataTable(size=int(len(samples_array))))
+        table.replace(samples_array.astype(np.float32) / 32768.0)
+        env = make_fader(duration)
+        play_rate = 1.0 / duration
+        table_read = cast(Any, pyo.TableRead)
+        player = table_read(
+            table=table, freq=float(play_rate), loop=False, mul=env * intensity
+        ).out()
 
         # 保持对声音对象的引用
-        self.sound_objects.append(sound)
+        self.sound_objects.append((player, env, table))
 
         # 如果超过最大数量限制，只保留最新的一部分
         if len(self.sound_objects) > self.MAX_SOUNDS:
             self.sound_objects = self.sound_objects[-self.MAX_SOUNDS :]
 
-        # 播放声音
-        sound.play()
-
         if wait:
             # 等待音符播放完毕
-            pygame.time.wait(int(duration * 1000))
+            time.sleep(duration)
 
     def play_wav_note(
         self,
@@ -124,7 +125,7 @@ class MusicPlayer:
         wait=True,
         playback_mode="truncate",
     ):
-        """播放WAV文件中的音符（使用预加载的音频）
+        """播放WAV文件中的音符(使用预加载的音频)
 
         参数:
             freq: 频率标识符 (用于构建文件路径)
@@ -137,19 +138,19 @@ class MusicPlayer:
                 - "speedup": 在duration时间内快进播放完整个4秒文件 (会改变音调)
         """
         # 优先使用预加载的声音
-        sound = None
+        table = None
         freq_str = str(freq)
 
         if (
             instrument in self.preloaded_sounds
             and freq_str in self.preloaded_sounds[instrument]
         ):
-            sound = self.preloaded_sounds[instrument][freq_str]
+            table = self.preloaded_sounds[instrument][freq_str]
         else:
             # 回退到动态加载
             wav_file_path = f"data/instruments/{instrument}/{freq}.wav"
             try:
-                sound = pygame.mixer.Sound(wav_file_path)
+                table = cast(Any, pyo.SndTable(wav_file_path))
             except FileNotFoundError:
                 print(f"错误: 找不到文件 {wav_file_path}")
                 return
@@ -159,82 +160,32 @@ class MusicPlayer:
 
         try:
             # 获取原始文件长度
-            original_length = sound.get_length()  # 应该是约4秒
+            original_length = float(table.getDur())  # 应该是约4秒
 
+            intensity = min(max(intensity, 0.0), 1.0)
+            actual_duration = duration
+            play_rate = float(table.getRate())
             if playback_mode == "speedup" and duration < original_length:
                 # 模式1: 变速播放 - 在duration时间内播放完整个文件
-                # 使用numpy进行音频重采样实现变速
-                try:
-                    # 获取原始音频数据
-                    raw_array = pygame.sndarray.array(sound)
-
-                    # 计算变速比例
-                    speed_factor = original_length / duration
-
-                    # 如果是立体声，需要处理两个声道
-                    if len(raw_array.shape) == 2:
-                        # 立体声
-                        new_length = int(len(raw_array) / speed_factor)
-                        resampled_left = np.interp(
-                            np.linspace(0, len(raw_array) - 1, new_length),
-                            np.arange(len(raw_array)),
-                            raw_array[:, 0],
-                        )
-                        resampled_right = np.interp(
-                            np.linspace(0, len(raw_array) - 1, new_length),
-                            np.arange(len(raw_array)),
-                            raw_array[:, 1],
-                        )
-                        resampled_array = np.column_stack(
-                            (resampled_left, resampled_right)
-                        )
-                    else:
-                        # 单声道
-                        new_length = int(len(raw_array) / speed_factor)
-                        resampled_array = np.interp(
-                            np.linspace(0, len(raw_array) - 1, new_length),
-                            np.arange(len(raw_array)),
-                            raw_array,
-                        )
-
-                    # 确保数据类型匹配
-                    resampled_array = resampled_array.astype(raw_array.dtype)
-
-                    # 创建新的Sound对象
-                    sound = pygame.sndarray.make_sound(resampled_array)
-                    actual_duration = duration
-
-                    # print(f"变速播放: 原长度 {original_length:.2f}秒 -> 目标长度 {duration:.2f}秒 (速度倍数: {speed_factor:.2f})")
-
-                except Exception as e:
-                    print(f"变速处理失败，使用截断模式: {e}")
-                    playback_mode = "truncate"
+                speed_factor = original_length / duration
+                play_rate = float(table.getRate()) * speed_factor
+                actual_duration = duration
 
             if playback_mode == "truncate":
                 # 模式2: 截断播放 - 完整播放但在duration时间点停止
-                maxtime_ms = min(int(duration * 1000), int(original_length * 1000))
                 actual_duration = min(duration, original_length)
-                # print(f"截断播放: 原长度 {original_length:.2f}秒, 播放 {actual_duration:.2f}秒")
-            else:
-                # speedup模式成功，使用完整的duration
-                maxtime_ms = int(duration * 1000)
-                actual_duration = duration
-
-            # 设置音量强度
-            sound.set_volume(min(max(intensity, 0.0), 1.0))
-
-            # 播放声音
-            if playback_mode == "truncate":
-                channel = sound.play(maxtime=maxtime_ms)
-            else:
-                channel = sound.play()
+            env = make_fader(actual_duration)
+            table_read = cast(Any, pyo.TableRead)
+            player = table_read(
+                table=table, freq=float(play_rate), loop=False, mul=env * intensity
+            ).out()
 
             if wait:
                 # 等待实际播放时间
-                pygame.time.wait(int(actual_duration * 1000))
+                time.sleep(actual_duration)
 
             # 保持对声音对象的引用，防止被垃圾回收
-            self.sound_objects.append(sound)
+            self.sound_objects.append((player, env))
 
             # 限制声音对象数量
             if len(self.sound_objects) > self.MAX_SOUNDS:

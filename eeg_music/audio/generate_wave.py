@@ -1,6 +1,4 @@
 import numpy as np
-import pygame
-import time
 from eeg_music.audio.generate_envelope import (
     adsr_envelope,
     piano_envelope,
@@ -277,4 +275,4 @@ def generate_instrument_wave(freq, duration=1.0, instrument="piano", intensity=0
 
     # 防止溢出
     wave = wave / (np.max(np.abs(wave)) + 1e-6)  # 添加小值避免除零
-    return np.int16(wave * 32767)
+    return (wave * 32767).astype(np.int16)

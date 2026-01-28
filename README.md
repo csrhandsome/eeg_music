@@ -115,11 +115,6 @@ python -m eeg_music.example.example_combine_play
 python -m eeg_music.example.example_record -p /dev/ttyACM0 -n "用户名" -d 300
 ```
 
-### AI 音乐生成
-
-```bash
-python -m eeg_music.reader.DeepseekReader --prompt "创作一首快乐的小曲子"
-```
 
 ## 🎼 传感器映射
 

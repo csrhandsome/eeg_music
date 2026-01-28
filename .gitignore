@@ -4,3 +4,7 @@ __pycache__/
 emotiontun_android/
 data/eeg/
 .venv/
+.DS_Store
+*.log
+.claude/
+AGENTS.md
