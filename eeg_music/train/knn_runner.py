@@ -6,7 +6,7 @@ import matplotlib.pyplot as plt
 from sklearn.preprocessing import LabelEncoder
 from sklearn.model_selection import StratifiedKFold
 import seaborn as sns
-from eeg_music.model.knn_classifier import KNNClassifier
+from eeg_music.train.model.knn_classifier import KNNClassifier
 
 # # 添加项目根目录到Python路径
 # sys.path.append(os.path.join(os.path.dirname(__file__), '..', '..'))

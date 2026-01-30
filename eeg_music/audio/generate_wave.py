@@ -1,4 +1,5 @@
 import numpy as np
+import pyo
 from eeg_music.audio.generate_envelope import (
     adsr_envelope,
     piano_envelope,
@@ -276,3 +277,62 @@ def generate_instrument_wave(freq, duration=1.0, instrument="piano", intensity=0
     # 防止溢出
     wave = wave / (np.max(np.abs(wave)) + 1e-6)  # 添加小值避免除零
     return (wave * 32767).astype(np.int16)
+
+
+def generate_pyo_source(freq, instrument, intensity, env):
+    """用pyo来进行声音的合成,目前形参都还不确定"""
+    instr = instrument or "piano"
+    nodes = []
+    base_mul = env * intensity
+    freq = float(freq)
+
+    if instr == "violin":
+        vibrato = pyo.Sine(freq=5.0, mul=freq * (0.003 + 0.003 * intensity), add=freq)
+        harmonics = pyo.HarmTable([1.0, 0.7, 0.5, 0.35, 0.25, 0.18, 0.12, 0.08])
+        osc = pyo.Osc(table=harmonics, freq=vibrato, mul=base_mul * 0.9)
+        bow_noise = pyo.ButHP(pyo.Noise(mul=base_mul * 0.03), freq=2000)
+        body = pyo.Biquad(osc, freq=800, q=5, type=2)
+        signal = body + bow_noise
+        nodes.extend([vibrato, harmonics, osc, bow_noise, body, signal])
+    elif instr == "trumpet":
+        harmonics = pyo.HarmTable([1.0, 0.7, 0.5, 0.35, 0.22, 0.15, 0.1])
+        osc = pyo.Osc(table=harmonics, freq=freq, mul=base_mul * 0.8)
+        filt_env = pyo.Adsr(
+            attack=0.01, decay=0.12, sustain=0.3 + 0.2 * intensity, release=0.2
+        ).play()
+        cutoff = 500 + 2500 * filt_env
+        body = pyo.Biquad(osc, freq=cutoff, q=3.5, type=2)
+        buzz = pyo.ButHP(pyo.Noise(mul=base_mul * 0.02), freq=1500)
+        signal = body + buzz
+        nodes.extend([harmonics, osc, filt_env, body, buzz, signal])
+    elif instr in {"guzheng", "guitar"}:
+        harmonics = pyo.HarmTable([1.0, 0.6, 0.35, 0.2, 0.12, 0.08, 0.05])
+        osc = pyo.Osc(table=harmonics, freq=freq, mul=base_mul * 0.8)
+        pluck_env = pyo.Adsr(attack=0.001, decay=0.08, sustain=0.0, release=0.05).play()
+        pluck_noise = pyo.ButHP(pyo.Noise(mul=base_mul * 0.06), freq=1200) * pluck_env
+        body = pyo.Biquad(osc, freq=1200, q=2.5, type=2)
+        signal = body + pluck_noise
+        nodes.extend([harmonics, osc, pluck_env, pluck_noise, body, signal])
+    elif instr == "flute":
+        sine1 = pyo.Sine(freq=freq, mul=base_mul * 0.9)
+        sine2 = pyo.Sine(freq=freq * 2.0, mul=base_mul * 0.1)
+        breath = pyo.ButHP(pyo.Noise(mul=base_mul * 0.03), freq=800)
+        signal = sine1 + sine2 + breath
+        nodes.extend([sine1, sine2, breath, signal])
+    else:
+        # piano/default: inharmonic partials + hammer transient
+        partials = []
+        for n, amp in enumerate([1.0, 0.6, 0.35, 0.22, 0.14, 0.09], start=1):
+            detune = 0.0006 * n * n
+            partials.append(
+                pyo.Sine(freq=freq * (n + detune), mul=base_mul * amp * 0.7)
+            )
+        string = sum(partials)
+        hammer_env = pyo.Adsr(
+            attack=0.001, decay=0.05, sustain=0.0, release=0.02
+        ).play()
+        hammer = pyo.ButHP(pyo.Noise(mul=base_mul * 0.12), freq=2000) * hammer_env
+        signal = string + hammer
+        nodes.extend(partials + [hammer_env, hammer, signal])
+
+    return signal, nodes

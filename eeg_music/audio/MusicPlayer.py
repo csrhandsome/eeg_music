@@ -1,13 +1,24 @@
 import time
 import os
 import csv
+from dataclasses import dataclass
 from typing import Any, cast
-import numpy as np
-from eeg_music.audio.generate_wave import generate_instrument_wave
+from eeg_music.audio import audio_util
 from eeg_music.audio.audio_util import ensure_server, make_fader
+from eeg_music.audio.generate_wave import generate_pyo_source
 
 # sudo apt-get install -y libsndfile1-dev libportmidi-dev liblo-dev portaudio19-dev libjack-jackd2-dev 记得先用这个来更新系统的依赖
 import pyo
+
+
+@dataclass
+class MusicAction:
+    rate: float = 1.0
+    duration: float = 0.5
+    intensity: float = 0.8
+    cutoff: float | None = None
+    reverb: float = 0.0
+    instrument: str = "piano"
 
 
 class MusicPlayer:
@@ -23,6 +34,7 @@ class MusicPlayer:
         self.MAX_SOUNDS = max_sounds
         self.preloaded_sounds = {}  # 预加载的声音缓存
         self.server = ensure_server()
+        self.rl_music_action = MusicAction()
 
         # 预加载音频文件以提高性能
         self._preload_instrument_sounds()
@@ -39,6 +51,29 @@ class MusicPlayer:
             self.scales_available = False
             self.instrument_scales = {}
             self.traditional_scale = {}
+
+    def apply_action(
+        self, rate, duration, intensity, cutoff, reverb, instrument
+    ) -> MusicAction:
+        """应用RL动作参数，更新默认播放设置
+
+        参数:
+            rate: 播放速率倍率 (建议 0.25-4.0)
+            duration: 持续时间 (秒)
+            intensity: 音量强度 (0-1)
+            cutoff: 低通截止频率 (Hz) 或 0-1 归一化
+            reverb: 混响强度 (0-1)
+            instrument: 乐器类型
+        """
+        self.rl_music_action = MusicAction(
+            rate=audio_util.clamp(rate, 0.25, 4.0),
+            duration=audio_util.clamp(duration, 0.1, 3.0),
+            intensity=audio_util.clamp(intensity, 0.0, 1.0),
+            cutoff=cutoff,
+            reverb=audio_util.clamp(reverb, 0.0, 1.0),
+            instrument=instrument or "piano",
+        )
+        return self.rl_music_action
 
     def _preload_instrument_sounds(self):
         """预加载所有乐器的音频文件以提高播放性能"""
@@ -76,7 +111,15 @@ class MusicPlayer:
         # print(f"预加载完成，共加载 {sum(len(sounds) for sounds in self.preloaded_sounds.values())} 个音频文件")
 
     def play_generated_note(
-        self, freq, duration=0.5, instrument="piano", intensity=0.8, wait=True
+        self,
+        freq,
+        duration=0.5,
+        instrument="piano",
+        intensity=0.8,
+        wait=True,
+        rate=None,
+        cutoff=None,
+        reverb=None,
     ):
         """播放单个电子合成器音符
 
@@ -86,27 +129,23 @@ class MusicPlayer:
             instrument: 乐器类型
             intensity: 音量强度 (0-1)
             wait: 是否等待音符播放完毕
+            rate: 播放速率倍率 (建议 0.25-4.0)
+            cutoff: 低通截止频率 (Hz) 或 0-1 归一化
+            reverb: 混响强度 (0-1)
         """
         # 限制持续时间在合理范围内
         duration = min(max(duration, 0.1), 3.0)
         intensity = min(max(intensity, 0.0), 1.0)
+        rate = audio_util.resolve_rate(rate)
 
-        # 生成波形
-        samples = generate_instrument_wave(
-            freq=freq, duration=duration, instrument=instrument, intensity=intensity
-        )
-        samples_array = np.asarray(samples, dtype=np.int16)
-        table = cast(Any, pyo.DataTable(size=int(len(samples_array))))
-        table.replace(samples_array.astype(np.float32) / 32768.0)
+        freq = float(freq) * rate
         env = make_fader(duration)
-        play_rate = 1.0 / duration
-        table_read = cast(Any, pyo.TableRead)
-        player = table_read(
-            table=table, freq=float(play_rate), loop=False, mul=env * intensity
-        ).out()
+        player, synth_nodes = generate_pyo_source(freq, instrument, intensity, env)
+        fx_signal, fx_nodes = audio_util.apply_fx(player, cutoff, reverb)
+        fx_signal.out()
 
         # 保持对声音对象的引用
-        self.sound_objects.append((player, env, table))
+        self.sound_objects.append((player, env, synth_nodes, fx_nodes))
 
         # 如果超过最大数量限制，只保留最新的一部分
         if len(self.sound_objects) > self.MAX_SOUNDS:
@@ -124,6 +163,9 @@ class MusicPlayer:
         intensity=0.8,
         wait=True,
         playback_mode="truncate",
+        rate=None,
+        cutoff=None,
+        reverb=None,
     ):
         """播放WAV文件中的音符(使用预加载的音频)
 
@@ -136,6 +178,9 @@ class MusicPlayer:
             playback_mode: 播放模式
                 - "truncate": 完整播放但在duration时间点停止 (推荐，保持音质)
                 - "speedup": 在duration时间内快进播放完整个4秒文件 (会改变音调)
+            rate: 播放速率倍率 (建议 0.25-4.0)
+            cutoff: 低通截止频率 (Hz) 或 0-1 归一化
+            reverb: 混响强度 (0-1)
         """
         # 优先使用预加载的声音
         table = None
@@ -164,11 +209,11 @@ class MusicPlayer:
 
             intensity = min(max(intensity, 0.0), 1.0)
             actual_duration = duration
-            play_rate = float(table.getRate())
+            play_rate = float(table.getRate()) * audio_util.resolve_rate(rate)
             if playback_mode == "speedup" and duration < original_length:
                 # 模式1: 变速播放 - 在duration时间内播放完整个文件
                 speed_factor = original_length / duration
-                play_rate = float(table.getRate()) * speed_factor
+                play_rate = play_rate * speed_factor
                 actual_duration = duration
 
             if playback_mode == "truncate":
@@ -178,14 +223,16 @@ class MusicPlayer:
             table_read = cast(Any, pyo.TableRead)
             player = table_read(
                 table=table, freq=float(play_rate), loop=False, mul=env * intensity
-            ).out()
+            )
+            fx_signal, fx_nodes = audio_util.apply_fx(player, cutoff, reverb)
+            fx_signal.out()
 
             if wait:
                 # 等待实际播放时间
                 time.sleep(actual_duration)
 
             # 保持对声音对象的引用，防止被垃圾回收
-            self.sound_objects.append((player, env))
+            self.sound_objects.append((player, env, fx_nodes))
 
             # 限制声音对象数量
             if len(self.sound_objects) > self.MAX_SOUNDS:
@@ -288,6 +335,10 @@ class MusicPlayer:
         intensity=0.8,
         wait=True,
         playback_mode="truncate",
+        rate=None,
+        cutoff=None,
+        reverb=None,
+        use_action=True,
     ):
         """尝试播放音符,优先使用WAV文件,如果文件不存在则使用生成的音符
 
@@ -298,16 +349,48 @@ class MusicPlayer:
             intensity: 音量强度 (0-1)
             wait: 是否等待音符播放完毕
             playback_mode: WAV播放模式 ("truncate" 或 "speedup")
+            rate: 播放速率倍率 (建议 0.25-4.0)
+            cutoff: 低通截止频率 (Hz) 或 0-1 归一化
+            reverb: 混响强度 (0-1)
+            use_action: 是否使用 apply_action 设置的默认动作
         """
-        # 直接检查文件是否存在，避免嵌套异常处理
-        wav_file_path = f"data/instruments/{instrument}/{freq}.wav"
-
-        if os.path.exists(wav_file_path):
-            self.play_wav_note(
-                freq, duration, instrument, intensity, wait, playback_mode
-            )
-            return
-        else:
+        # 用rl的action来合成音乐
+        if use_action:
+            rl_action = self.rl_music_action
+            duration = rl_action.duration
+            instrument = rl_action.instrument
+            intensity = rl_action.intensity
+            rate = rl_action.rate
+            cutoff = rl_action.cutoff
+            reverb = rl_action.reverb
             # 文件不存在，直接使用生成音符
             print(f"play generated note: {freq}, {duration}, {instrument}, {intensity}")
-            self.play_generated_note(freq, duration, instrument, intensity, wait)
+            self.play_generated_note(
+                freq,
+                duration,
+                instrument,
+                intensity,
+                wait,
+                rate=rate,
+                cutoff=cutoff,
+                reverb=reverb,
+            )
+        else:
+            # 用wav来播放音符
+            try:
+                wav_file_path = f"data/instruments/{instrument}/{freq}.wav"
+                if os.path.exists(wav_file_path):
+                    self.play_wav_note(
+                        freq,
+                        duration,
+                        instrument,
+                        intensity,
+                        wait,
+                        playback_mode,
+                        rate=rate,
+                        cutoff=cutoff,
+                        reverb=reverb,
+                    )
+                    return
+            except Exception as e:
+                print(f"WAV播放出错,检查是否有{instrument}乐器的{freq}Hz WAV文件: {e}")

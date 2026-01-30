@@ -1,0 +1,60 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+  }
+
+  body {
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif;
+  }
+
+  #root {
+    flex: 1;
+  }
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+}
+
+@keyframes baseGradient {
+  0%,
+  100% {
+    background-position: 0% 0%, 0% 0%, 0% 0%, 0% 50%;
+  }
+  25% {
+    background-position: 20% 10%, 60% 5%, 30% 50%, 25% 25%;
+  }
+  50% {
+    background-position: 40% 30%, 30% 20%, 70% 10%, 100% 50%;
+  }
+  75% {
+    background-position: 10% 50%, 70% 60%, 20% 70%, 75% 75%;
+  }
+}
+
+@keyframes playingPulse {
+  0%,
+  100% {
+    box-shadow: 0 6px 20px rgba(76, 175, 80, 0.4);
+    transform: translateY(-2px);
+  }
+  50% {
+    box-shadow: 0 6px 30px rgba(76, 175, 80, 0.6);
+    transform: translateY(-3px);
+  }
+}

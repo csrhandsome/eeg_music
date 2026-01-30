@@ -1,5 +1,5 @@
 from eeg_music.train.knn_runner import KNN_Runner
-from eeg_music.model.knn_classifier import KNNClassifier
+from eeg_music.train.model.knn_classifier import KNNClassifier
 from eeg_music.reader.MindwaveSerialReader import MindwaveSerialReader
 import os
 import pandas as pd
