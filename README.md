@@ -53,9 +53,7 @@ EEG音乐系统
   - 按钮开关
 
 ### 软件要求
-
-- **操作系统**: Linux (推荐 Ubuntu 20.04+)
-- **Python**: 3.10+
+- **Python**: 3.12
 
 
 ## 🚀 安装
@@ -70,7 +68,7 @@ cd eeg_music
 ### 2. 创建环境
 
 ```bash
-uv venv --python=3.10
+uv venv --python=3.12
 ```
 
 ### 3. 安装依赖
@@ -85,7 +83,7 @@ uv sync
 ### 1. 启动音乐演奏
 
 ```bash
-conda activate eeg_music
+source .venv/bin/activate
 bash scripts/play.sh
 ```
 

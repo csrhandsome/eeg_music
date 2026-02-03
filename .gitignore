@@ -12,3 +12,7 @@ AGENTS.md
 # Large model files (>50MB)
 data/models/sol_full.ts
 data/models/*/ckpt-*.data-00000-of-00001
+data/models/flute
+data/models/saxophone
+data/models/trumpet
+data/models/violin
