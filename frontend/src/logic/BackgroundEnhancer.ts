@@ -1,5 +1,4 @@
 export class BackgroundEnhancer {
-  private body: HTMLBodyElement;
   private bgContainer?: HTMLDivElement;
   private time = 0;
   private isAnimating = true;
@@ -15,7 +14,6 @@ export class BackgroundEnhancer {
   private handleVisibility?: () => void;
 
   constructor() {
-    this.body = document.body;
     this.init();
   }
 

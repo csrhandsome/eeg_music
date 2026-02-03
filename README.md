@@ -55,8 +55,8 @@ EEG音乐系统
 ### 软件要求
 
 - **操作系统**: Linux (推荐 Ubuntu 20.04+)
-- **Python**: 3.9+
-- **Anaconda**: 用于环境管理
+- **Python**: 3.10+
+
 
 ## 🚀 安装
 
@@ -70,14 +70,14 @@ cd eeg_music
 ### 2. 创建环境
 
 ```bash
-conda create -n eeg_music python=3.9.21
-conda activate eeg_music
+uv venv --python=3.10
 ```
 
 ### 3. 安装依赖
 
 ```bash
-pip install -r requirements.txt
+uv pip install ddsp --no-deps
+uv sync
 ```
 
 ## ⚡ 快速开始

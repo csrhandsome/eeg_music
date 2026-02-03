@@ -1,4 +1,7 @@
 import type { P5CanvasInstance, Sketch } from "@p5-wrapper/react";
+import type p5 from "p5";
+
+type P5Image = p5.Image;
 
 type ArduinoData = {
   distance?: number;
@@ -106,7 +109,7 @@ class MusicGameVisualizationP5 {
   };
   noteBlockColor = [255, 255, 255];
   noteBlockActiveColor = [255, 255, 100];
-  emotionImages: Record<number, P5CanvasInstance["Image"] | null> = {};
+  emotionImages: Record<number, P5Image | null> = {};
   emotionImagesLoaded = false;
   rainbowColors = [
     [255, 99, 132],
@@ -714,7 +717,7 @@ class MusicGameVisualizationP5 {
 }
 
 const loadImageAsync = (p5: P5CanvasInstance, path: string) =>
-  new Promise<p5.Image>((resolve, reject) => {
+  new Promise<P5Image>((resolve, reject) => {
     p5.loadImage(path, resolve, () =>
       reject(new Error(`Failed to load image: ${path}`))
     );
@@ -722,7 +725,7 @@ const loadImageAsync = (p5: P5CanvasInstance, path: string) =>
 
 export const musicGameSketch: Sketch = (p5) => {
   let musicGame: MusicGameVisualizationP5 | null = null;
-  let emotionImages: Record<number, p5.Image | null> = {};
+  let emotionImages: Record<number, P5Image | null> = {};
   let imagesLoaded = false;
   const originalRemove = p5.remove.bind(p5);
 

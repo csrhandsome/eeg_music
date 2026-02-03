@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from eeg_music.audio.MusicDataRecorder import MusicDataRecorder
-from eeg_music.audio.MusicPlayer import MusicPlayer
+from eeg_music.audio.NodePlayer import NodePlayer
 from eeg_music.reader.DeepseekReader import DeepseekReader
 
 
@@ -97,7 +97,7 @@ class FastAPIServer:
         self.recording_action = None
 
         # 添加音乐播放器和回放状态管理
-        self.music_player = MusicPlayer(max_sounds=50)
+        self.music_player = NodePlayer(max_sounds=50)
         self.playback_active = False
         self.playback_thread = None
 

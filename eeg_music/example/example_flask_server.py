@@ -43,9 +43,9 @@ def run_flask_with_hardware(arduino_port=None, mindwave_port=None):
     # 启动Arduino读取器
     if arduino_port:
         try:
-            from eeg_music.reader.ArduinoSerialReader import ArduinoSerialReader
+            from eeg_music.reader.ArduinoSerialReader import arduino_serial_reader
 
-            arduino_reader = ArduinoSerialReader(port=arduino_port)
+            arduino_reader = arduino_serial_reader.configure(port=arduino_port)
             arduino_reader.start_reading()
             print(f"✅ Arduino读取器已启动 (端口: {arduino_port})")
         except ImportError:
@@ -56,9 +56,9 @@ def run_flask_with_hardware(arduino_port=None, mindwave_port=None):
     # 启动Mindwave读取器
     if mindwave_port:
         try:
-            from eeg_music.reader.MindwaveSerialReader import MindwaveSerialReader
+            from eeg_music.reader.MindwaveSerialReader import mindwave_serial_reader
 
-            mindwave_reader = MindwaveSerialReader(port=mindwave_port)
+            mindwave_reader = mindwave_serial_reader.configure(port=mindwave_port)
             mindwave_reader.start_reading()
             print(f"✅ Mindwave读取器已启动 (端口: {mindwave_port})")
         except ImportError:

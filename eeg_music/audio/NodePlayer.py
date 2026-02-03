@@ -1,40 +1,46 @@
 import time
 import os
-import csv
-from dataclasses import dataclass
-from typing import Any, cast
-from eeg_music.audio import audio_util
-from eeg_music.audio.audio_util import ensure_server, make_fader
+import numpy as np
+from typing import Any, cast, TYPE_CHECKING, Optional
+from eeg_music.audio.utils import audio_util
+from eeg_music.audio.utils.audio_util import ensure_server, make_fader
 from eeg_music.audio.generate_wave import generate_pyo_source
 
 # sudo apt-get install -y libsndfile1-dev libportmidi-dev liblo-dev portaudio19-dev libjack-jackd2-dev 记得先用这个来更新系统的依赖
 import pyo
 
-
-@dataclass
-class MusicAction:
-    rate: float = 1.0
-    duration: float = 0.5
-    intensity: float = 0.8
-    cutoff: float | None = None
-    reverb: float = 0.0
-    instrument: str = "piano"
+if TYPE_CHECKING:
+    from eeg_music.audio.ddsp_player import DDSPLoader
 
 
-class MusicPlayer:
-    """音乐播放器类，管理声音对象的创建和生命周期"""
+class NodePlayer:
+    """
+    单音符播放器类 - 专注于播放单个音符
 
-    def __init__(self, max_sounds=100):
+    支持三种播放模式：
+    1. DDSP 模型播放 (play_ddsp_note) - 用于 RL 训练和 Agent 作曲
+    2. WAV 文件播放 (play_wav_note) - 使用预录制的乐器音色
+    3. 合成音符播放 (play_generated_note) - 实时合成音符
+    """
+
+    def __init__(
+        self,
+        max_sounds=100,
+        ddsp_playe: Optional(DDSPLoader) = None,
+    ):
         """初始化音乐播放器
 
         参数:
             max_sounds: 最大同时存在的声音对象数量
+            ddsp_player: DDSP 播放器实例 (可选)
         """
         self.sound_objects = []  # 存储声音对象
         self.MAX_SOUNDS = max_sounds
         self.preloaded_sounds = {}  # 预加载的声音缓存
         self.server = ensure_server()
-        self.rl_music_action = MusicAction()
+
+        # DDSP 组件 (延迟初始化)
+        self._ddsp_player: DDSPLoader = ddsp_player
 
         # 预加载音频文件以提高性能
         self._preload_instrument_sounds()
@@ -51,29 +57,6 @@ class MusicPlayer:
             self.scales_available = False
             self.instrument_scales = {}
             self.traditional_scale = {}
-
-    def apply_action(
-        self, rate, duration, intensity, cutoff, reverb, instrument
-    ) -> MusicAction:
-        """应用RL动作参数，更新默认播放设置
-
-        参数:
-            rate: 播放速率倍率 (建议 0.25-4.0)
-            duration: 持续时间 (秒)
-            intensity: 音量强度 (0-1)
-            cutoff: 低通截止频率 (Hz) 或 0-1 归一化
-            reverb: 混响强度 (0-1)
-            instrument: 乐器类型
-        """
-        self.rl_music_action = MusicAction(
-            rate=audio_util.clamp(rate, 0.25, 4.0),
-            duration=audio_util.clamp(duration, 0.1, 3.0),
-            intensity=audio_util.clamp(intensity, 0.0, 1.0),
-            cutoff=cutoff,
-            reverb=audio_util.clamp(reverb, 0.0, 1.0),
-            instrument=instrument or "piano",
-        )
-        return self.rl_music_action
 
     def _preload_instrument_sounds(self):
         """预加载所有乐器的音频文件以提高播放性能"""
@@ -244,89 +227,6 @@ class MusicPlayer:
             print(f"播放WAV文件时出错: {e}")
             return
 
-    def play_csv_file(self, csv_file_path, data_callback=None):
-        """
-        播放CSV文件中的音符,支持可视化数据回调
-
-        参数:
-            csv_file_path: CSV文件路径
-            data_callback: 可选的回调函数，用于发送可视化数据
-                          回调函数签名: callback(data_dict)
-
-        CSV格式应包含以下列:
-        timestamp, freq, duration, instrument, intensity, note_name, session_name,
-        distance, scale, note, potentiometer, rotary_potentiometer, button_state
-        """
-        print(f"开始播放CSV文件: {csv_file_path}")
-
-        try:
-            with open(csv_file_path, "r", encoding="utf-8") as file:
-                reader = csv.DictReader(file)
-
-                # 读取所有行并按timestamp排序
-                rows = list(reader)
-                rows.sort(key=lambda r: float(r.get("timestamp", 0)))
-
-                last_timestamp = None
-
-                for row in rows:
-                    try:
-                        # 解析音符数据
-                        freq = float(row.get("freq", 0))
-                        duration = float(row.get("duration", 0.5))
-                        instrument = row.get("instrument", "piano")
-                        intensity = float(row.get("intensity", 0.8))
-
-                        # 解析时间戳，计算相对延迟
-                        current_timestamp = float(row.get("timestamp", 0))
-                        if last_timestamp is not None:
-                            wait_time = current_timestamp - last_timestamp
-                            if wait_time > 0:
-                                time.sleep(min(wait_time, 2.0))  # 最大等待2秒
-
-                        # 播放音符
-                        if freq > 0:
-                            self.play_wav_note(
-                                freq, duration, instrument, intensity, wait=False
-                            )
-                            # print(f"播放音符: 频率 {freq:.2f} Hz, 持续时间 {duration:.2f}秒, 乐器 {instrument}")
-
-                            # 如果提供了回调函数，发送可视化数据
-                            if data_callback:
-                                # 构造与Arduino数据兼容的数据包
-                                visualization_data = {
-                                    "freq": freq,
-                                    "scale": row.get("scale", "C Major"),
-                                    "note": int(row.get("note", 0)),
-                                    "distance": float(row.get("distance", 25)),
-                                    "potentiometer": float(
-                                        row.get("potentiometer", 2.5)
-                                    ),
-                                    "rotary_potentiometer": row.get(
-                                        "rotary_potentiometer", "2.5"
-                                    ),
-                                    "button_state": int(row.get("button_state", 0)),
-                                    "timestamp": time.time(),
-                                    # 标记这是回放数据
-                                    "playback_mode": True,
-                                    "playback_file": csv_file_path,
-                                    "mood": int(row.get("mood", 0)),
-                                }
-                                data_callback(visualization_data)
-
-                        last_timestamp = current_timestamp
-
-                    except (ValueError, KeyError) as e:
-                        print(f"跳过无效行: {e}")
-                        continue
-
-        except FileNotFoundError:
-            print(f"错误: 找不到文件 {csv_file_path}")
-        except Exception as e:
-            print(f"播放CSV文件时出错: {e}")
-
-        print("CSV文件播放完毕")
-
     def play_note(
         self,
         freq,
@@ -338,9 +238,9 @@ class MusicPlayer:
         rate=None,
         cutoff=None,
         reverb=None,
-        use_action=True,
     ):
-        """尝试播放音符,优先使用WAV文件,如果文件不存在则使用生成的音符
+        """
+        播放音符 - 优先使用 WAV 文件，如果不存在则使用合成音符
 
         参数:
             freq: 频率 (Hz) 或频率标识符
@@ -352,45 +252,60 @@ class MusicPlayer:
             rate: 播放速率倍率 (建议 0.25-4.0)
             cutoff: 低通截止频率 (Hz) 或 0-1 归一化
             reverb: 混响强度 (0-1)
-            use_action: 是否使用 apply_action 设置的默认动作
         """
-        # 用rl的action来合成音乐
-        if use_action:
-            rl_action = self.rl_music_action
-            duration = rl_action.duration
-            instrument = rl_action.instrument
-            intensity = rl_action.intensity
-            rate = rl_action.rate
-            cutoff = rl_action.cutoff
-            reverb = rl_action.reverb
-            # 文件不存在，直接使用生成音符
-            print(f"play generated note: {freq}, {duration}, {instrument}, {intensity}")
-            self.play_generated_note(
-                freq,
-                duration,
-                instrument,
-                intensity,
-                wait,
-                rate=rate,
-                cutoff=cutoff,
-                reverb=reverb,
-            )
-        else:
-            # 用wav来播放音符
-            try:
-                wav_file_path = f"data/instruments/{instrument}/{freq}.wav"
-                if os.path.exists(wav_file_path):
-                    self.play_wav_note(
-                        freq,
-                        duration,
-                        instrument,
-                        intensity,
-                        wait,
-                        playback_mode,
-                        rate=rate,
-                        cutoff=cutoff,
-                        reverb=reverb,
-                    )
-                    return
-            except Exception as e:
-                print(f"WAV播放出错,检查是否有{instrument}乐器的{freq}Hz WAV文件: {e}")
+        # 优先尝试使用 WAV 文件播放(创客比赛的版本，因为音质更好)
+        try:
+            wav_file_path = f"data/instruments/{instrument}/{freq}.wav"
+            if os.path.exists(wav_file_path):
+                self.play_wav_note(
+                    freq,
+                    duration,
+                    instrument,
+                    intensity,
+                    wait,
+                    playback_mode,
+                    rate=rate,
+                    cutoff=cutoff,
+                    reverb=reverb,
+                )
+                return
+        except Exception as e:
+            print(f"WAV播放出错: {e}")
+
+        self.play_generated_note(
+            freq,
+            duration,
+            instrument,
+            intensity,
+            wait,
+            rate=rate,
+            cutoff=cutoff,
+            reverb=reverb,
+        )
+
+    def play_ddsp_note(
+        self,
+        freq: float,
+        action: np.ndarray,
+        duration: float = 1.0,
+        wait: bool = True,
+    ):
+        """
+        使用 DDSP 模型播放音符 (新方法，替代 RAVE)
+
+        参数:
+            freq: 频率 (Hz)，例如 440 表示 A4
+            action: 6 维动作向量 [a0, a1, a2, a3, a4, a5]
+                - a0~a3: 音色权重 (Violin/Saxophone/Flute/Trumpet)
+                - a4: 演奏法 (0=拨奏, 1=拉奏)
+                - a5: 颤音深度 (0=直线, 1=大幅颤音)
+            duration: 持续时间（秒）
+            wait: 是否等待播放完成
+        """
+        waveform = self.ddsp_player.play_ddsp_note(
+            freq=freq,
+            action=action,
+            duration=duration,
+            wait=wait,
+        )
+        return waveform

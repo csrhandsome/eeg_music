@@ -10,8 +10,22 @@ import serial.tools.list_ports
 from eeg_music.reader.MindwaveSerial import MindwaveSerial
 
 class MindwaveSerialReader:
+    mood_labels = {'happy': 0, 'sad': 1, 'angry': 2, 'peaceful': 3}
+
     def __init__(self, port=None, baudrate=57600, timeout=1, name='default', mood='default'):
         """初始化串口连接"""
+        self.neuro = None
+        self.data_buffer = []
+        self.name = 'default'
+        self.mood = 3
+        self.port = None
+        self.baudrate = baudrate
+        self.timeout = timeout
+        self.configure(port=port, baudrate=baudrate, timeout=timeout, name=name, mood=mood)
+
+    def configure(self, port=None, baudrate=57600, timeout=1, name='default', mood='default'):
+        if self.neuro:
+            self.disconnect()
         # 根据操作系统自动选择默认端口
         if port is None:
             if platform.system() == 'Windows':
@@ -20,17 +34,16 @@ class MindwaveSerialReader:
                 self.port = '/dev/ttyACM0'  # Ubuntu下常见USB设备名为/dev/ttyACM0，特别是STM32设备
         else:
             self.port = port
-            
+
         self.baudrate = baudrate
         self.timeout = timeout
-        self.neuro = None
         self.data_buffer = []
         self.name = name
-        self.mood_labels = {'happy':0,'sad':1,'angry':2,'peaceful':3}
         if mood == 'default':
             self.mood = 3
         else:
             self.mood = self.mood_labels[mood]
+        return self
 
     def connect(self):
         """建立串口连接"""
@@ -181,6 +194,8 @@ def list_available_ports():
     for i, port in enumerate(ports):
         print(f"{i+1}. {port.device} - {port.description}")
 
+mindwave_serial_reader = MindwaveSerialReader()
+
 def main():
     # 创建命令行参数解析器
     parser = argparse.ArgumentParser(description='Mindwave 脑波数据读取器')
@@ -199,7 +214,7 @@ def main():
         return
     
     # 创建串口读取器实例
-    reader = MindwaveSerialReader(
+    reader = mindwave_serial_reader.configure(
         port=args.port,
         baudrate=args.baudrate,
         timeout=args.timeout,

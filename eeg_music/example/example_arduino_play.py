@@ -2,9 +2,8 @@ import time
 import argparse
 import asyncio
 import threading
-from eeg_music.reader.ArduinoSerialReader import ArduinoSerialReader
-from eeg_music.reader.MindwaveSerialReader import MindwaveSerialReader
-from eeg_music.audio.MusicPlayer import MusicPlayer
+from eeg_music.reader.ArduinoSerialReader import arduino_serial_reader
+from eeg_music.audio.NodePlayer import NodePlayer
 from eeg_music.audio.MusicDataRecorder import MusicDataRecorder
 from eeg_music.util.map import map_to_frequency
 from eeg_music.audio.scales import get_closest_note, map_value_to_note
@@ -79,14 +78,14 @@ def arduino_play_by_rate():
     # 创建Arduino读取器
     arduino_reader = None
     if args.arduino_port:
-        arduino_reader = ArduinoSerialReader(
+        arduino_reader = arduino_serial_reader.configure(
             port=args.arduino_port, baudrate=args.arduino_baudrate
         )
 
     # 创建Mindwave读取器（如果指定了端口）
     # mindwave_reader = None
     # if args.mindwave_port:
-    #     mindwave_reader = MindwaveSerialReader(
+    #     mindwave_reader = mindwave_serial_reader.configure(
     #         port=args.mindwave_port,
     #         baudrate=args.mindwave_baudrate,
     #         name="default"
@@ -105,7 +104,7 @@ def arduino_play_by_rate():
     flask_thread.start()
 
     # 创建音乐播放器实例
-    player = MusicPlayer(max_sounds=args.max_sounds)
+    player = NodePlayer(max_sounds=args.max_sounds)
 
     # 使用FlaskServer中的MusicDataRecorder实例
     recorder = flaskserver.get_music_recorder()
