@@ -5,9 +5,12 @@ resolution-markers = [
     "python_full_version >= '3.14' and sys_platform == 'win32'",
     "python_full_version >= '3.14' and sys_platform == 'emscripten'",
     "python_full_version >= '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32'",
-    "python_full_version < '3.14' and sys_platform == 'win32'",
-    "python_full_version < '3.14' and sys_platform == 'emscripten'",
-    "python_full_version < '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version == '3.13.*' and sys_platform == 'win32'",
+    "python_full_version < '3.13' and sys_platform == 'win32'",
+    "python_full_version == '3.13.*' and sys_platform == 'emscripten'",
+    "python_full_version < '3.13' and sys_platform == 'emscripten'",
+    "python_full_version == '3.13.*' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version < '3.13' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 
 [[package]]
@@ -155,6 +158,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/96/f0/5eb65b2bb0d09ac6776f2eb54adee6abe8228ea05b20a5ad0e4945de8aac/anyio-4.12.1.tar.gz", hash = "sha256:41cfcc3a4c85d3f05c932da7c26d0201ac36f72abd4435ba90d0464a3ffed703", size = 228685, upload-time = "2026-01-06T11:45:21.246Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/38/0e/27be9fdef66e72d64c0cdc3cc2823101b80585f8119b5c112c2e8f5f7dab/anyio-4.12.1-py3-none-any.whl", hash = "sha256:d405828884fc140aa80a3c667b8beed277f1dfedec42ba031bd6ac3db606ab6c", size = 113592, upload-time = "2026-01-06T11:45:19.497Z" },
+]
+
+[[package]]
+name = "appdirs"
+version = "1.4.4"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/d7/d8/05696357e0311f5b5c316d7b95f46c669dd9c15aaeecbb48c7d0aeb88c40/appdirs-1.4.4.tar.gz", hash = "sha256:7d5d0167b2b1ba821647616af46a749d1c653740dd0d2415100fe26e27afdf41", size = 13470, upload-time = "2020-05-11T07:59:51.037Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/3b/00/2344469e2084fb287c2e0b57b72910309874c3245463acd6cf5e3db69324/appdirs-1.4.4-py2.py3-none-any.whl", hash = "sha256:a841dacd6b99318a741b166adb07e19ee71a274450e68237b4650ca1055ab128", size = 9566, upload-time = "2020-05-11T07:59:49.499Z" },
 ]
 
 [[package]]
@@ -533,6 +545,7 @@ dependencies = [
     { name = "pyserial" },
     { name = "scikit-learn" },
     { name = "seaborn" },
+    { name = "signalflow" },
     { name = "sounddevice" },
     { name = "tianshou" },
     { name = "torch" },
@@ -556,6 +569,7 @@ requires-dist = [
     { name = "pyserial" },
     { name = "scikit-learn" },
     { name = "seaborn" },
+    { name = "signalflow", specifier = "<0.5.1" },
     { name = "sounddevice" },
     { name = "tianshou", specifier = ">=2.0.0" },
     { name = "torch" },
@@ -1972,15 +1986,6 @@ wheels = [
 ]
 
 [[package]]
-name = "platformdirs"
-version = "2.6.2"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/cf/4d/198b7e6c6c2b152f4f9f4cdf975d3590e33e63f1920f2d89af7f0390e6db/platformdirs-2.6.2.tar.gz", hash = "sha256:e1fea1fe471b9ff8332e229df3cb7de4f53eeea4998d3b6bfff542115e998bd2", size = 14260, upload-time = "2022-12-28T19:43:57.811Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/c1/c7/9be9d651b93efce682b45142a6267034fc4215972780748618c02e236361/platformdirs-2.6.2-py3-none-any.whl", hash = "sha256:83c8f6d04389165de7c9b6f0c682439697887bca0aa2f1c87ef1826be3584490", size = 14392, upload-time = "2022-12-28T19:43:56.446Z" },
-]
-
-[[package]]
 name = "propcache"
 version = "0.4.1"
 source = { registry = "https://pypi.org/simple" }
@@ -2512,6 +2517,26 @@ wheels = [
 ]
 
 [[package]]
+name = "signalflow"
+version = "0.5.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e0/eb/8dd917e96063af903affd3910b9f2c6cc502a73bd70df6e75719d49b3eaf/signalflow-0.5.0-cp312-cp312-linux_armv7l.whl", hash = "sha256:309d064387e3e7251e660324b6354063850b214ff5bd87a77d923af1f19a66ab", size = 1987634, upload-time = "2024-11-01T08:33:43.774Z" },
+    { url = "https://files.pythonhosted.org/packages/00/15/d2cd2dd08fb54f32ad016a07a09700cbbb6424317055064d5e8ba015968b/signalflow-0.5.0-cp312-cp312-macosx_10_15_x86_64.whl", hash = "sha256:8887d940077b60c6e0ab3cf02e8262e1ae44ebfe02a3d6ca3b234f292b48fb4e", size = 2312704, upload-time = "2024-10-28T22:16:44.188Z" },
+    { url = "https://files.pythonhosted.org/packages/51/ab/960f121ac07020e4edcd1943fbbfbace071fb8651242c1335e71853c6ab1/signalflow-0.5.0-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:aa17d29144cf0966c2296a5289140a0c4cd968e472955452b2e96a814506334a", size = 2373850, upload-time = "2024-10-28T22:16:47.499Z" },
+    { url = "https://files.pythonhosted.org/packages/c5/a7/6c92cb8e48f41a06f3a870ef17e8d961a9acf50d019628508d14c5636a89/signalflow-0.5.0-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:becee07981434c018d3cad7ce4863d4b590cca41576a69dbd5d7d276a1014e97", size = 2962167, upload-time = "2024-10-28T22:40:15.851Z" },
+    { url = "https://files.pythonhosted.org/packages/5b/e1/de95b2671bb632e9d7ba7157974c449ac56c885bde3cdaa9deb844fcdb01/signalflow-0.5.0-cp312-cp312-win_amd64.whl", hash = "sha256:9ae28532d3d92ae0300c4190408faab8f764d06ed261cc5fdf44c8216c5cbe6b", size = 971783, upload-time = "2024-10-28T22:16:49.536Z" },
+    { url = "https://files.pythonhosted.org/packages/22/a7/6a611067c53489d2e557a596dd469487676880b7219c63d8eef49e707de0/signalflow-0.5.0-cp313-cp313-linux_armv7l.whl", hash = "sha256:ac7fc977bdec4e555e88c82996f2244c32592ddb8cdbeabb0ccd67b5b782d176", size = 1987485, upload-time = "2024-11-01T08:33:46.617Z" },
+    { url = "https://files.pythonhosted.org/packages/5e/91/7c802310d6cdc9ca82012a0c91d24aaa8c81f5bc9d444e7b7ee44bb2089e/signalflow-0.5.0-cp313-cp313-macosx_13_0_arm64.whl", hash = "sha256:ef3d33dec175a481c79de6a1824afc6b4f08446df4fe102e8fc9b14acf0bbd0f", size = 2375038, upload-time = "2024-10-28T22:16:52.156Z" },
+    { url = "https://files.pythonhosted.org/packages/2d/a4/c43631f15408edf8de84de57787a55db5416b2019f6b4135cde98f9d0ff3/signalflow-0.5.0-cp313-cp313-macosx_13_0_x86_64.whl", hash = "sha256:341fdcdb6978cd32cf77e81a458ccffe5b7e074481aa7ee9fd2ee6dc33b4280b", size = 2313701, upload-time = "2024-10-28T22:16:54.93Z" },
+    { url = "https://files.pythonhosted.org/packages/d3/56/31330dd55df089c0d949defe511edf6b4fce897d003aada0c7ec097766af/signalflow-0.5.0-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:2e82f573a3462dfcece3b6b66829d1071a3d66e8ceb9ef13976c63fa926810be", size = 2961996, upload-time = "2024-10-28T22:40:20.226Z" },
+    { url = "https://files.pythonhosted.org/packages/67/dd/c7edf1880b8594f1068de3e79791b59f39040a4e9af2aacc9519e167e0a5/signalflow-0.5.0-cp313-cp313-win_amd64.whl", hash = "sha256:8b8c1bcd97d8fd2be2a37eb8d82c01810b119951c63e61185296654b30bcb75c", size = 971783, upload-time = "2024-10-28T22:16:56.637Z" },
+]
+
+[[package]]
 name = "simple-websocket"
 version = "1.1.0"
 source = { registry = "https://pypi.org/simple" }
@@ -2687,6 +2712,8 @@ dependencies = [
     { name = "typing-extensions" },
 ]
 wheels = [
+    { url = "https://files.pythonhosted.org/packages/d3/54/a2ba279afcca44bbd320d4e73675b282fcee3d81400ea1b53934efca6462/torch-2.10.0-2-cp312-none-macosx_11_0_arm64.whl", hash = "sha256:13ec4add8c3faaed8d13e0574f5cd4a323c11655546f91fbe6afa77b57423574", size = 79498202, upload-time = "2026-02-10T21:44:52.603Z" },
+    { url = "https://files.pythonhosted.org/packages/ec/23/2c9fe0c9c27f7f6cb865abcea8a4568f29f00acaeadfc6a37f6801f84cb4/torch-2.10.0-2-cp313-none-macosx_11_0_arm64.whl", hash = "sha256:e521c9f030a3774ed770a9c011751fb47c4d12029a3d6522116e48431f2ff89e", size = 79498254, upload-time = "2026-02-10T21:44:44.095Z" },
     { url = "https://files.pythonhosted.org/packages/cc/af/758e242e9102e9988969b5e621d41f36b8f258bb4a099109b7a4b4b50ea4/torch-2.10.0-cp312-cp312-manylinux_2_28_aarch64.whl", hash = "sha256:5fd4117d89ffd47e3dcc71e71a22efac24828ad781c7e46aaaf56bf7f2796acf", size = 145996088, upload-time = "2026-01-21T16:24:44.171Z" },
     { url = "https://files.pythonhosted.org/packages/23/8e/3c74db5e53bff7ed9e34c8123e6a8bfef718b2450c35eefab85bb4a7e270/torch-2.10.0-cp312-cp312-manylinux_2_28_x86_64.whl", hash = "sha256:787124e7db3b379d4f1ed54dd12ae7c741c16a4d29b49c0226a89bea50923ffb", size = 915711952, upload-time = "2026-01-21T16:23:53.503Z" },
     { url = "https://files.pythonhosted.org/packages/6e/01/624c4324ca01f66ae4c7cd1b74eb16fb52596dce66dbe51eff95ef9e7a4c/torch-2.10.0-cp312-cp312-win_amd64.whl", hash = "sha256:2c66c61f44c5f903046cc696d088e21062644cbe541c7f1c4eaae88b2ad23547", size = 113757972, upload-time = "2026-01-21T16:24:39.516Z" },
@@ -2809,16 +2836,17 @@ wheels = [
 
 [[package]]
 name = "virtualenv"
-version = "20.16.3"
+version = "20.4.7"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
+    { name = "appdirs" },
     { name = "distlib" },
     { name = "filelock" },
-    { name = "platformdirs" },
+    { name = "six" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/3c/ea/a39a173e7943a8f001e1f97326f88e1535b945a3aec31130c3029dce19df/virtualenv-20.16.3.tar.gz", hash = "sha256:d86ea0bb50e06252d79e6c241507cb904fcd66090c3271381372d6221a3970f9", size = 12219368, upload-time = "2022-08-04T16:18:06.706Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/7c/46/4d4c37b6d96eb06961f8b2f38f7df12bb1a4951ff1145ac5dead9977e674/virtualenv-20.4.7.tar.gz", hash = "sha256:14fdf849f80dbb29a4eb6caa9875d476ee2a5cf76a5f5415fa2f1606010ab467", size = 10625204, upload-time = "2021-05-24T18:15:42.995Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c2/d2/e80b6ad57bc0727fe0bbe7d9c496bde4ef3008e57f452ed1bfafe6618d04/virtualenv-20.16.3-py2.py3-none-any.whl", hash = "sha256:4193b7bc8a6cd23e4eb251ac64f29b4398ab2c233531e66e40b19a6b7b0d30c1", size = 8801933, upload-time = "2022-08-04T16:18:03.678Z" },
+    { url = "https://files.pythonhosted.org/packages/03/08/f819421002e85a71d58368f7bffbe0b1921325e0e8ca7857cb5fb0e1f7c1/virtualenv-20.4.7-py2.py3-none-any.whl", hash = "sha256:2b0126166ea7c9c3661f5b8e06773d28f83322de7a3ff7d06f0aed18c9de6a76", size = 7226453, upload-time = "2021-05-24T18:15:38.798Z" },
 ]
 
 [[package]]

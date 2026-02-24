@@ -24,4 +24,5 @@ dependencies = [
     "uvicorn",
     "tianshou>=2.0.0",
     "pyo>=1.0.5",
+    "signalflow<0.5.1",
 ]

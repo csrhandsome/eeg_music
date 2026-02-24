@@ -8,6 +8,8 @@ This script demonstrates how to use the new DDSP audio synthesis system.
 import numpy as np
 from eeg_music.audio import create_ddsp_player
 
+from example_sound.melody_data import ASCENDING_C_MAJOR_MELODY
+
 # ============================================================================
 # 1. Basic Usage - Play a single note
 # ============================================================================
@@ -87,21 +89,10 @@ player.play_ddsp_note(freq=440, action=action_heavy_vib, duration=1.5)
 
 print("\n6. Playing a simple melody...")
 
-melody = [
-    (261.63, 0.5),  # C4
-    (293.66, 0.5),  # D4
-    (329.63, 0.5),  # E4
-    (349.23, 0.5),  # F4
-    (392.00, 0.5),  # G4
-    (440.00, 0.5),  # A4
-    (493.88, 0.5),  # B4
-    (523.25, 1.0),  # C5
-]
-
 action_melody = np.array([0.3, 0.3, 0.2, 0.2, 0.6, 0.4])
 
-for freq, duration in melody:
-    player.play_ddsp_note(freq=freq, action=action_melody, duration=duration)
+for step in ASCENDING_C_MAJOR_MELODY.steps:
+    player.play_ddsp_note(freq=step.freq, action=action_melody, duration=step.duration)
 
 print("\nDone! DDSP system is working correctly.")
 

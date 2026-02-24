@@ -8,6 +8,8 @@ import sounddevice as sd
 from scipy.io import wavfile
 from pathlib import Path
 
+from example_sound.melody_data import TWINKLE_MELODY
+
 
 class WavSamplePlayer:
     """基于 wav 采样的混合音色播放器"""
@@ -166,62 +168,6 @@ class WavSamplePlayer:
 
 def play_twinkle_star():
     """弹奏小星星"""
-    # 音符频率映射 (C大调)
-    notes = {
-        1: 261.63,  # C4
-        2: 293.66,  # D4
-        3: 329.63,  # E4
-        4: 349.23,  # F4
-        5: 392.00,  # G4
-        6: 440.00,  # A4
-    }
-
-    # 小星星旋律
-    melody = [
-        (1, 0.5),
-        (1, 0.5),
-        (5, 0.5),
-        (5, 0.5),
-        (6, 0.5),
-        (6, 0.5),
-        (5, 1.0),
-        (4, 0.5),
-        (4, 0.5),
-        (3, 0.5),
-        (3, 0.5),
-        (2, 0.5),
-        (2, 0.5),
-        (1, 1.0),
-        (5, 0.5),
-        (5, 0.5),
-        (4, 0.5),
-        (4, 0.5),
-        (3, 0.5),
-        (3, 0.5),
-        (2, 1.0),
-        (5, 0.5),
-        (5, 0.5),
-        (4, 0.5),
-        (4, 0.5),
-        (3, 0.5),
-        (3, 0.5),
-        (2, 1.0),
-        (1, 0.5),
-        (1, 0.5),
-        (5, 0.5),
-        (5, 0.5),
-        (6, 0.5),
-        (6, 0.5),
-        (5, 1.0),
-        (4, 0.5),
-        (4, 0.5),
-        (3, 0.5),
-        (3, 0.5),
-        (2, 0.5),
-        (2, 0.5),
-        (1, 1.0),
-    ]
-
     # 创建播放器
     player = WavSamplePlayer(
         piano_dir="data/instruments/piano",
@@ -232,8 +178,10 @@ def play_twinkle_star():
     print("Playing Twinkle Twinkle Little Star (WAV: Piano + Guitar)")
     print("=" * 50)
 
-    for note_num, duration in melody:
-        freq = notes[note_num]
+    for step in TWINKLE_MELODY.steps:
+        note_num = step.degree
+        duration = step.duration
+        freq = TWINKLE_MELODY.notes.freq(note_num)
         print(f"  Note: {note_num} ({freq:.2f} Hz), Duration: {duration}s")
         player.play_note(freq, duration)
 

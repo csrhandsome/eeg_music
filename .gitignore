@@ -8,6 +8,7 @@ data/eeg/
 *.log
 .claude/
 AGENTS.md
+CLAUDE.md
 
 # Large model files (>50MB)
 data/models/sol_full.ts

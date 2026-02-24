@@ -6,6 +6,8 @@
 import numpy as np
 import sounddevice as sd
 
+from example_sound.melody_data import TWINKLE_MELODY
+
 
 class PianoGuitarSynth:
     """钢琴+吉他混合音色合成器"""
@@ -217,62 +219,6 @@ class PianoGuitarSynth:
 
 def play_twinkle_star():
     """弹奏小星星"""
-    # 音符频率映射 (C大调)
-    notes = {
-        1: 261.63,  # C4
-        2: 293.66,  # D4
-        3: 329.63,  # E4
-        4: 349.23,  # F4
-        5: 392.00,  # G4
-        6: 440.00,  # A4
-    }
-
-    # 小星星旋律
-    melody = [
-        (1, 0.5),
-        (1, 0.5),
-        (5, 0.5),
-        (5, 0.5),
-        (6, 0.5),
-        (6, 0.5),
-        (5, 1.0),
-        (4, 0.5),
-        (4, 0.5),
-        (3, 0.5),
-        (3, 0.5),
-        (2, 0.5),
-        (2, 0.5),
-        (1, 1.0),
-        (5, 0.5),
-        (5, 0.5),
-        (4, 0.5),
-        (4, 0.5),
-        (3, 0.5),
-        (3, 0.5),
-        (2, 1.0),
-        (5, 0.5),
-        (5, 0.5),
-        (4, 0.5),
-        (4, 0.5),
-        (3, 0.5),
-        (3, 0.5),
-        (2, 1.0),
-        (1, 0.5),
-        (1, 0.5),
-        (5, 0.5),
-        (5, 0.5),
-        (6, 0.5),
-        (6, 0.5),
-        (5, 1.0),
-        (4, 0.5),
-        (4, 0.5),
-        (3, 0.5),
-        (3, 0.5),
-        (2, 0.5),
-        (2, 0.5),
-        (1, 1.0),
-    ]
-
     # 创建合成器 (纯钢琴)
     synth = PianoGuitarSynth(piano_weight=1)
 
@@ -284,8 +230,10 @@ def play_twinkle_star():
 
     random.seed(42)  # 可重复的随机
 
-    for i, (note_num, duration) in enumerate(melody):
-        freq = notes[note_num]
+    for i, step in enumerate(TWINKLE_MELODY.steps):
+        note_num = step.degree
+        duration = step.duration
+        freq = TWINKLE_MELODY.notes.freq(note_num)
 
         # 时值微调：±8% 随机波动
         human_duration = duration * (1.0 + random.uniform(-0.08, 0.08))

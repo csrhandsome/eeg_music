@@ -1,12 +1,14 @@
-# EEG Music Agent + RL 架构设计文档（DDSP 版）
+# EEG Music Agent + RL 架构设计文档（SignalFlow 模块化合成版）
 
 ## 一、系统概述
 
 本系统结合**强化学习（RL）**和**AI Agent**，实现两个核心场景：
-1. **场景 1（RL 训练）**: 用户弹奏时，RL 学习如何通过音乐优化 EEG 状态，使用 Tianshou + LSTM
+1. **场景 1（RL 训练）**: 用户弹奏时，RL 学习如何通过**操纵 AudioGraph 组件**优化 EEG 状态
 2. **场景 2（Agent 作曲）**: Agent 根据文本意图，调用训练好的 RL 模型自动作曲
 
-音频合成从 **RAVE** 改为 **DDSP**，并通过四模型参数混合来实现基于强化学习的音色合成。
+核心范式转变：RL 的 action 不再是"调参数"，而是**操纵模块化音频图的组件**——决定激活哪些模块、如何连接、设什么参数。这是"进化式合成"（Evolutionary Modular Synthesis），能创造出完全不存在的乐器结构。
+
+音频引擎使用 **SignalFlow**，通过"组件池 + 动态激活"实现基于 RL 的模块化合成。
 
 ---
 
@@ -15,480 +17,303 @@
 ### 2.1 目标
 
 训练两个 RL 模型，分别优化不同的 EEG 指标：
-- **Policy Calm**: 最大化 $I_{calm} = \frac{\alpha}{\beta}$ （放松状态）
-- **Policy Focus**: 最大化 $I_{focus} = \frac{\beta}{\alpha + \theta}$ （专注状态）
+- **Policy Calm**: 最大化 $I_{calm} = \frac{\alpha}{\beta}$（放松状态）
+- **Policy Focus**: 最大化 $I_{focus} = \frac{\beta}{\alpha + \theta}$（专注状态）
 
 ### 2.2 工作流程
 
 ```
 用户戴 EEG 弹奏
     ↓
-RL 观察状态: [current_action, EEG, sensor]
+RL 观察状态: [module_gates, module_params, EEG, sensor]
     ↓
-RL 输出动作: [a0..a5]  (范围 [0, 1])
+RL 输出动作: [gate_0..5, param_0..5]  (范围 [0, 1])
     ↓
-基于 action 构建 DDSP 控制曲线 (F0 / Loudness)
+根据 action 更新 SignalFlow AudioGraph:
+  - gate > 0.5 → 激活该模块（patch.play()）
+  - gate < 0.5 → 停用该模块（patch.stop()）
+  - param → 设置模块参数
     ↓
-DDSP 四模型解码 + 参数混合
-    ↓
-合成并播放: play_ddsp_note(action, f0)
+AudioGraph 实时合成并播放
     ↓
 等待 2 秒，读取新的 EEG
     ↓
 计算奖励:
-  - Calm 模式: reward = Δ(alpha/beta) - λ * ||action||
-  - Focus 模式: reward = Δ(beta/(alpha+theta)) - λ * ||action||
+  - Calm: reward = Δ(alpha/beta) - λ * ||action||
+  - Focus: reward = Δ(beta/(alpha+theta)) - λ * ||action||
     ↓
 更新策略 → 继续训练
 ```
 
-### 2.3 状态空间（State）
+### 2.3 模块池（Module Pool）
 
-**维度**: 20 维（可扩展到 21 维）
+预定义 6 个模块，RL 通过 gate 控制激活/停用：
 
-```python
-state = [
-    current_action[0],      # 当前 a0
-    current_action[1],      # 当前 a1
-    current_action[2],      # 当前 a2
-    current_action[3],      # 当前 a3
-    current_action[4],      # 当前 a4
-    current_action[5],      # 当前 a5
-    prev_action[0],         # 上一步 a0
-    prev_action[1],         # 上一步 a1
-    prev_action[2],         # 上一步 a2
-    prev_action[3],         # 上一步 a3
-    prev_action[4],         # 上一步 a4
-    prev_action[5],         # 上一步 a5
-    distance_norm,          # 传感器距离（归一化）
-    delta_distance,         # 距离变化
-    potentiometer_norm,     # 电位器值
-    attention_norm,         # 注意力（归一化）
-    meditation_norm,        # 冥想度（归一化）
-    alpha_beta_ratio_norm,  # alpha/beta 比例
-    log_alpha_total,        # log(alpha 总功率)
-    log_beta_total,         # log(beta 总功率)
-    imu_trigger (可选)      # IMU 触发值
-]
-```
+| Slot | 模块      | SignalFlow 节点           | 参数含义                         |
+| ---- | --------- | ------------------------- | -------------------------------- |
+| 0    | 正弦谐波  | SineOscillator × N        | 谐波丰富度（1=纯音, 0=丰富泛音） |
+| 1    | 方波/脉冲 | SquareOscillator          | 脉宽（音色锐度）                 |
+| 2    | 噪声层    | WhiteNoise + BiquadFilter | 噪声亮度（暗→亮）                |
+| 3    | 低通滤波  | BiquadFilter(LP)          | 截止频率（闷→亮）                |
+| 4    | 延迟混响  | AllpassDelay chain        | 湿度（干→湿）                    |
+| 5    | LFO 调制  | SineLFO → 目标参数        | 调制深度（静→动）                |
+
+每个模块作为独立 Patch，通过 `patch.play()` / `patch.stop()` 动态加入/移除 AudioGraph。
 
 ### 2.4 动作空间（Action）
 
-**维度**: 6D 连续动作，范围均为 `[0, 1]`
+**维度**: 12D 连续动作，范围均为 `[0, 1]`
 
 ```python
-action = [a0, a1, a2, a3, a4, a5]
+action = [
+    gate_0, param_0,   # 正弦谐波: 开关 + 谐波丰富度
+    gate_1, param_1,   # 方波脉冲: 开关 + 脉宽
+    gate_2, param_2,   # 噪声层:   开关 + 亮度
+    gate_3, param_3,   # 低通滤波: 开关 + 截止频率
+    gate_4, param_4,   # 延迟混响: 开关 + 湿度
+    gate_5, param_5,   # LFO调制:  开关 + 调制深度
+]
 ```
 
-- **a0~a3: 音色配方 / Timbre Weights**
-  - 通过 Softmax 得到四个权重，对应 Violin / Saxophone / Flute / Trumpet
-  - 控制“木质感 vs 金属感”等音色质地的混合比例
-- **a4: 演奏法 / Articulation**
-  - `a4 ≈ 0`: 拨奏感（快速 Attack + 指数衰减）
-  - `a4 ≈ 1`: 拉奏感（缓慢 Attack + Sustain）
-- **a5: 情感波动 / Vibrato Depth**
-  - `a5 ≈ 0`: 频率笔直
-  - `a5 ≈ 1`: 大幅度揉弦/颤音
+- **gate > 0.5**: 模块激活，加入 AudioGraph
+- **gate ≤ 0.5**: 模块停用，从 AudioGraph 移除
+- **param**: 控制该模块的核心参数（归一化到 [0, 1]）
 
-### 2.5 奖励函数（Reward）
+### 2.5 状态空间（State）
 
-#### Calm 模式
+**维度**: 29 维（可扩展到 30 维）
+
 ```python
-# 目标：最大化 alpha/beta
-alpha_total = low_alpha + high_alpha
-beta_total = low_beta + high_beta
-
-I_calm_current = alpha_total / (beta_total + 1e-6)
-I_calm_prev = prev_alpha_total / (prev_beta_total + 1e-6)
-
-reward = (I_calm_current - I_calm_prev) - smooth_lambda * ||action||
+state = [
+    # 当前模块状态 (12D)
+    current_action[0..11],
+    # 上一步模块状态 (12D)
+    prev_action[0..11],
+    # 传感器 (4D)
+    distance_norm, delta_distance, potentiometer_norm,
+    # EEG (5D)
+    attention_norm, meditation_norm,
+    alpha_beta_ratio_norm, log_alpha_total, log_beta_total,
+    # IMU (可选 1D)
+    imu_trigger,
+]
 ```
 
-#### Focus 模式
+### 2.6 奖励函数（Reward）
+
+与之前相同，基于 EEG 指标变化：
+
 ```python
-# 目标：最大化 beta/(alpha+theta)
-I_focus_current = beta_total / (alpha_total + theta + 1e-6)
-I_focus_prev = prev_beta_total / (prev_alpha_total + prev_theta + 1e-6)
+# Calm 模式: 最大化 alpha/beta
+reward = Δ(alpha/beta) - smooth_lambda * ||action||
 
-reward = (I_focus_current - I_focus_prev) - smooth_lambda * ||action||
+# Focus 模式: 最大化 beta/(alpha+theta)
+reward = Δ(beta/(alpha+theta)) - smooth_lambda * ||action||
 ```
 
-### 2.6 训练命令
+### 2.7 训练命令
 
 ```bash
 # 训练 Calm 模型
-python -m eeg_music.rl.train.train_ppo_ddsp \
+python -m eeg_music.rl.train.train_ppo \
     --reward-mode calm \
-    --action-dim 6 \
+    --action-dim 12 \
     --smooth-lambda 0.1 \
     --epoch 100 \
     --save-path data/models/policy_calm.pth
 
 # 训练 Focus 模型
-python -m eeg_music.rl.train.train_ppo_ddsp \
+python -m eeg_music.rl.train.train_ppo \
     --reward-mode focus \
-    --action-dim 6 \
+    --action-dim 12 \
     --smooth-lambda 0.1 \
     --epoch 100 \
     --save-path data/models/policy_focus.pth
 ```
 
-### 2.7 需要修改的文件
-
-#### 文件 1: `eeg_music/rl/envs/ddsp_env.py`
-
-**修改点**:
-1. 添加 `reward_mode` 配置（"calm" 或 "focus"）
-2. 将动作维度改为 6
-3. 添加 `set_reward_mode()` 方法支持动态切换
-4. 调用 DDSP 合成器播放音符
-
-#### 文件 2: `eeg_music/rl/train/train_ppo_ddsp.py`
-
-**修改点**:
-- 添加 `--reward-mode` 参数
-- 支持 `action_dim=3`
-
-#### 文件 3: `eeg_music/audio/ddsp_synth.py`（新增/替换）
-
-**功能**:
-- 加载 Violin / Saxophone / Flute / Trumpet 的 DDSP Checkpoint
-- 根据 action 生成控制曲线
-- 完成双模型解码与参数混合
-- 输出 waveform
-
 ---
 
 ## 三、场景 2：Agent 自动作曲
 
-### 3.1 目标
-
-根据用户的文本输入，自动生成一段音乐，使用训练好的 RL 模型选择音色动作。
-
-### 3.2 工作流程
+### 3.1 工作流程
 
 ```
 用户输入: "I want to relax"
     ↓
-Agent 分析意图: goal = "calm"
+Agent 分析意图 → goal = "calm"
     ↓
-Agent 选择 RL 模型: policy_calm
+选择 RL 模型: policy_calm
     ↓
 生成曲子（循环 N 次）:
-  1. 选择频率（旋律）: freq = choose_freq(goal, i)
-  2. 使用 RL 模型选择 action:
-     - 构建假状态（期望的 EEG）
-     - action = policy.predict(fake_state)
-  3. 记录音符: {freq, action, duration}
+  1. 选择频率: freq = choose_freq(goal, i)
+  2. 构建假 EEG 状态，RL 输出 action（模块配置）
+  3. 记录: {freq, action, duration}
     ↓
-播放曲子: play_song(song)
-    ↓
-（可选）用户戴 EEG 验证效果
+播放曲子: 逐音符更新 AudioGraph 并播放
 ```
 
-### 3.3 核心组件
+### 3.2 MusicComposer
 
-#### 组件 1: MusicComposer（作曲器）
-
-**文件**: `eeg_music/agent/MusicComposer.py`
-
-**功能**:
-1. 分析用户意图（calm 还是 focus）
-2. 选择对应的 RL 模型
-3. 生成音符序列（频率 + action + 时长）
-
-**关键方法**:
 ```python
 class MusicComposer:
     def compose(self, prompt: str, num_notes: int = 10) -> list:
-        """自动作曲
-
-        返回: [{"freq": 440, "action": [0.2, 0.3, 0.1, 0.4, 0.5, 0.2], "duration": 1.0}, ...]
-        """
         goal = self._analyze_goal(prompt)
         policy = self.policy_calm if goal == "calm" else self.policy_focus
-
         song = []
-        current_action = [0.25, 0.25, 0.25, 0.25, 0.5, 0.2]
+        current_action = np.full(12, 0.5)  # 初始：全部模块半激活
 
         for i in range(num_notes):
             freq = self._choose_freq(goal, i, num_notes)
             fake_state = self._build_fake_state(current_action, goal)
             action = policy.predict(fake_state)
-
-            duration = self._choose_duration(goal, i)
-            song.append({"freq": freq, "action": action, "duration": duration})
-
+            song.append({"freq": freq, "action": action, "duration": ...})
             current_action = action
-
         return song
 ```
 
-#### 组件 2: SongPlayer（曲子播放器）
+### 3.3 频率选择策略
 
-**文件**: `eeg_music/audio/song_player.py`
-
-**功能**: 播放完整曲子
-
-```python
-class SongPlayer:
-    def play_song(self, song: list):
-        for note in song:
-            self.player.play_ddsp_note(
-                freq=note["freq"],
-                action=note["action"],
-                duration=note["duration"],
-            )
-```
-
-### 3.4 频率选择策略
-
-#### Calm 模式
-- **音域**: 低音区（C4-A4）
-- **音阶**: 五声音阶 `[261.63, 293.66, 329.63, 392.00, 440.00]`
-- **节奏**: 慢（duration = 1.5s）
-
-#### Focus 模式
-- **音域**: 中高音区（G4-D5）
-- **音阶**: 五声音阶 `[392.00, 440.00, 493.88, 523.25, 587.33]`
-- **节奏**: 快（duration = 0.8s）
-
-### 3.5 假状态构建
-
-由于场景 2 没有真实 EEG，需要构建"期望的 EEG 状态"：
-
-```python
-def _build_fake_state(self, current_action, goal):
-    if goal == "calm":
-        fake_eeg = {
-            "lowAlpha": 50000,
-            "highAlpha": 50000,
-            "lowBeta": 20000,
-            "highBeta": 20000,
-            "attention": 50,
-            "meditation": 70,
-        }
-    else:
-        fake_eeg = {
-            "lowAlpha": 20000,
-            "highAlpha": 20000,
-            "lowBeta": 50000,
-            "highBeta": 50000,
-            "attention": 70,
-            "meditation": 50,
-        }
-
-    return builder.build(StateInput(
-        sensor_data=fake_sensor,
-        eeg_data=fake_eeg,
-        current_action=current_action,
-        prev_action=current_action,
-    ))
-```
-
-### 3.6 使用示例
-
-```python
-from eeg_music.agent.MusicActionAgent import MusicActionAgent
-from eeg_music.agent.MusicComposer import MusicComposer
-from eeg_music.audio.ddsp_player import DDSPPlayer
-from eeg_music.audio.song_player import SongPlayer
-
-# 1. 加载 RL 模型
-policy_calm = load_policy("data/models/policy_calm.pth")
-policy_focus = load_policy("data/models/policy_focus.pth")
-
-# 2. 初始化组件
-agent = MusicActionAgent()
-composer = MusicComposer(agent, policy_calm, policy_focus)
-player = DDSPPlayer(
-    violin_ckpt="data/models/violin",
-    sax_ckpt="data/models/saxophone",
-    flute_ckpt="data/models/flute",
-    trumpet_ckpt="data/models/trumpet",
-)
-song_player = SongPlayer(player)
-
-# 3. 用户输入
-prompt = "I want to relax and feel calm"
-
-# 4. 自动作曲
-song = composer.compose(prompt, num_notes=10)
-
-# 5. 播放曲子
-song_player.play_song(song)
-```
+- **Calm**: 低音区五声音阶 `[C4, D4, E4, G4, A4]`，duration = 1.5s
+- **Focus**: 中高音区五声音阶 `[G4, A4, B4, C5, D5]`，duration = 0.8s
 
 ---
 
-## 四、关键技术点
+## 四、关键技术：SignalFlow 模块化合成
 
-### 4.1 DDSP 音色生成（替代 RAVE）
+### 4.1 核心思路
 
-**目标**: 通过 action 控制 DDSP 的控制曲线，并融合 4 套模型参数。
+不再是"4 个 DDSP 模型参数混合"，而是：
+- 预定义一个**模块池**（振荡器、滤波器、效果器等）
+- RL 每步决定**激活哪些模块 + 设什么参数**
+- SignalFlow 的 `patch.play()` / `patch.stop()` 实现实时无中断的模块增删
 
-**流程**:
-1. **初始化（Loading）**
-   - 同时加载 Violin / Saxophone / Flute / Trumpet 的 DDSP Checkpoint
-   - 目标是获取四个不同的 decoder
+### 4.2 AudioGraph 架构
 
-2. **信号生成（Signal Generation）**
-   - 输入：`action = [a0..a5]` + `f0`
-   - 将 action 扩展为固定帧长的控制曲线（如 1000 帧 ≈ 1 秒）
-   - `a4` 决定 Loudness 曲线形状（拨奏/拉奏）
-   - `a5` 决定 F0 颤音深度
-
-3. **双模型推理（Dual Decoding）**
-   - 同一组 F0 / Loudness 曲线分别喂给四个 Decoder
-   - 输出四套 DDSP 参数（谐波分布、噪声分布等）
-
-4. **基因混合（Parameter Morphing）**
-   - 根据 Softmax(a0..a3) 得到权重 w0..w3，进行线性混合：\n+     `params = w0 * params_violin + w1 * params_sax + w2 * params_flute + w3 * params_trumpet`
-
-5. **最终合成（Synthesis）**
-   - 使用 `ddsp.synths.Harmonic()` + `ddsp.synths.FilteredNoise()` 合成
-   - 输出 waveform，播放并计算 reward
-
-**简化伪代码**:
-```python
-loudness = build_loudness_curve(a4, n_frames)
-f0 = base_f0 + build_vibrato(a5, n_frames)
-
-params_violin = violin_decoder(f0, loudness)
-params_sax = sax_decoder(f0, loudness)
-params_flute = flute_decoder(f0, loudness)
-params_trumpet = trumpet_decoder(f0, loudness)
-
-w = softmax([a0, a1, a2, a3])
-params = w[0] * params_violin + w[1] * params_sax + w[2] * params_flute + w[3] * params_trumpet
-waveform = harmonic(params) + filtered_noise(params)
+```
+[Module Pool]
+  ├── Slot 0: SineHarmonic  ──┐
+  ├── Slot 1: SquarePulse   ──┤
+  ├── Slot 2: NoiseLayer     ──┼──→ [MixBus] → [Slot 3: LPFilter] → [Slot 4: Reverb] → Output
+  └── Slot 5: LFO ───────────→ modulates target param
 ```
 
-### 4.2 RL 模型推理
+### 4.3 ModularSynth 实现要点
 
 ```python
-state = builder.build(StateInput(...))
-action, _ = policy.predict(state, deterministic=True)
+class ModularSynth:
+    def __init__(self):
+        self.graph = AudioGraph()
+        self.modules = self._create_module_pool()
+        self.active = [False] * 6
+
+    def apply_action(self, action: np.ndarray, freq: float):
+        """根据 RL action 更新 AudioGraph"""
+        for i in range(6):
+            gate = action[i * 2]
+            param = action[i * 2 + 1]
+            should_active = gate > 0.5
+
+            if should_active and not self.active[i]:
+                self.modules[i].patch.play()  # 激活
+                self.active[i] = True
+            elif not should_active and self.active[i]:
+                self.modules[i].patch.stop()  # 停用
+                self.active[i] = False
+
+            if self.active[i]:
+                self.modules[i].set_param(param)  # 更新参数
 ```
 
-### 4.3 Agent 意图理解
+### 4.4 SignalFlow 动态操作能力
 
-```python
-mood = agent.extract_mood(prompt)  # "calm", "happy", "sad", ...
-goal = MOOD_TO_GOAL[mood]         # "calm" 或 "focus"
-```
+| 操作         | 支持 | 方法                                        |
+| ------------ | ---- | ------------------------------------------- |
+| 添加子图     | ✅    | `patch.play()`                              |
+| 移除子图     | ✅    | `patch.stop()` / `auto_free=True`           |
+| 动态加减输入 | ✅    | `node.add_input()` / `remove_input()`       |
+| 实时参数更新 | ✅    | `node.set_value()` / `Constant.set_value()` |
+| 中间插入节点 | ⚠️    | 需要 crossfade，不推荐                      |
+
+RL 每 2 秒可安全地增删模块，声音持续进化。
 
 ---
 
 ## 五、实施计划
 
-### 阶段 1: DDSP 训练环境与奖励函数（1-2 天）
+### 阶段 1: SignalFlow 模块化合成器
 
-**任务**:
-1. 新建或替换 `ddsp_env.py`，使用 DDSP 合成器
-2. 动作改为 6 维，接入控制曲线生成
-3. 添加 calm/focus 两种奖励模式
+1. 实现 `ModularSynth` 类（模块池 + 动态激活）
+2. 每个模块封装为独立 Patch
+3. 验证实时增删模块无爆音
 
-**验证**:
-```python
-env = DdspEEGEnv(config=DdspEnvConfig(reward_mode="calm"))
-reward = env._compute_reward(eeg_data, prev_eeg_data, action)
-print(f"Calm reward: {reward}")
-```
+### 阶段 2: RL 环境适配
 
-### 阶段 2: 训练两个 RL 模型（3-5 天）
+1. 修改 `ddsp_env.py` → `modular_env.py`，action_dim=12
+2. 接入 ModularSynth 作为 audio_backend
+3. 保留 calm/focus 奖励函数
 
-**任务**:
-1. 收集训练数据（用户弹奏 20-30 分钟）
-2. 训练 policy_calm.pth
-3. 训练 policy_focus.pth
-4. 评估模型效果
+### 阶段 3: 训练两个 RL 模型
 
-**验证**:
-- Calm 模型能否提高 alpha/beta？
-- Focus 模型能否提高 beta/(alpha+theta)？
+1. 收集训练数据（用户弹奏）
+2. 训练 policy_calm / policy_focus
+3. 验证 EEG 指标改善
 
-### 阶段 3: 实现 Agent 作曲（2-3 天）
+### 阶段 4: Agent 作曲 + 前端集成
 
-**任务**:
-1. 实现 `MusicComposer` 类
-2. 实现 `SongPlayer` 类
-3. 集成 Agent + RL 模型 + DDSP Player
-
-### 阶段 4: 前端集成（2-3 天）
-
-**任务**:
-1. 添加 Flask API 端点 `/api/compose`
-2. 前端添加文本输入框
-3. 播放生成的曲子
-4. 显示 action 轨迹可视化
-
-### 阶段 5: 效果验证（1-2 天）
-
-**成功标准**:
-- Calm 曲子能提高 alpha/beta > 10%
-- Focus 曲子能提高 beta/(alpha+theta) > 10%
+1. 实现 MusicComposer（调用 RL 模型输出模块配置）
+2. Flask API `/api/compose`
+3. 前端可视化 AudioGraph 拓扑变化
 
 ---
 
 ## 六、文件清单
 
-### 需要修改/新增的文件
+### 需要新增/修改的文件
 
-1. **`eeg_music/rl/envs/ddsp_env.py`**
-   - 3 维 action
-   - DDSP 合成
-   - reward_mode 切换
+| 文件                               | 说明                                         |
+| ---------------------------------- | -------------------------------------------- |
+| `eeg_music/audio/modular_synth.py` | SignalFlow 模块化合成器（模块池 + 动态激活） |
+| `eeg_music/rl/envs/modular_env.py` | 模块化合成 RL 环境（12D action）             |
+| `eeg_music/rl/train/train_ppo.py`  | PPO 训练脚本（适配新 action_dim）            |
+| `eeg_music/rl/utils/state.py`      | 状态构建器（适配 12D action）                |
+| `eeg_music/agent/MusicComposer.py` | Agent 作曲器                                 |
+| `eeg_music/audio/song_player.py`   | 曲子播放器（基于 ModularSynth）              |
 
-2. **`eeg_music/rl/train/train_ppo_ddsp.py`**
-   - 添加 `--reward-mode`
-   - 动作维度 = 3
+### 可废弃的文件
 
-3. **`eeg_music/audio/ddsp_synth.py`**
-   - DDSP 控制曲线生成
-   - 双模型解码 + 参数混合
-
-4. **`eeg_music/audio/ddsp_player.py`**
-   - 播放 DDSP 生成的 waveform
-
-5. **`eeg_music/agent/MusicComposer.py`**
-   - action-based 作曲逻辑
-
-### 已有资源（确认存在）
-
-- `data/models/violin`
-- `data/models/saxophone`
-- `data/models/flute`
-- `data/models/trumpet`
+| 文件                             | 原因                         |
+| -------------------------------- | ---------------------------- |
+| `eeg_music/audio/ddsp_synth.py`  | DDSP 方案已替换为 SignalFlow |
+| `eeg_music/audio/ddsp_player.py` | 同上                         |
+| `eeg_music/rl/envs/ddsp_env.py`  | 替换为 modular_env.py        |
 
 ---
 
 ## 七、总结
 
-### 核心思想
+### 核心范式
 
-**场景 1（RL 训练）**:
-- 用户弹奏 → RL 学习"什么音色动作能优化 EEG" → 训练出两个模型
+**旧方案（DDSP）**: RL 调 6 个参数 → 4 个固定模型混合 → 音色在已知空间内插值
 
-**场景 2（Agent 作曲）**:
-- 用户输入文本 → Agent 理解意图 → 调用 RL 模型输出 action → DDSP 合成曲子
+**新方案（SignalFlow）**: RL 操纵组件 → 动态增删模块 → 创造全新乐器结构
 
 ### 关键优势
 
-1. **动作更丰富**: 3 维 action 同时控制演奏法、音色基因、颤音
-2. **可探索性强**: Violin + Sax 参数混合带来“缝合怪”音色
-3. **可验证**: 用 EEG 指标量化效果
+1. **拓扑可变**: 不是在固定结构里调参，而是真正改变乐器的"骨架"
+2. **组合爆炸**: 6 个模块的开关组合 = 64 种拓扑 × 连续参数 = 无限音色
+3. **实时低延迟**: SignalFlow 原生支持动态图操作，无需离线渲染
+4. **可解释**: 每步的 action 直接对应"加了什么模块"，比 DDSP latent 更直观
 
 ### 技术栈
 
-- **RL**: PPO + LSTM（Tianshou 框架）
+- **RL**: PPO + LSTM（Tianshou）
 - **Agent**: LangChain + DeepSeek LLM
-- **音频**: DDSP + pyo
+- **音频**: SignalFlow（实时模块化合成）
 - **前端**: React + TypeScript
 - **后端**: Flask
 
 ---
 
-**文档版本**: v1.1
-**最后更新**: 2026-02-03
-**作者**: Claude + User
+**文档版本**: v2.0
+**最后更新**: 2026-02-22
+**作者**: 程思睿(codex，claude code的主人)

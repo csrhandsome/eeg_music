@@ -74,7 +74,6 @@ uv venv --python=3.12
 ### 3. 安装依赖
 
 ```bash
-uv pip install ddsp --no-deps
 uv sync
 ```
 
