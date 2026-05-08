@@ -10,20 +10,8 @@ import serial.tools.list_ports
 class ArduinoSerialReader:
     def __init__(self, port=None, baudrate=9600, timeout=1):
         """初始化串口连接"""
-        # 根据操作系统自动选择默认端口
-        if port is None:
-            if platform.system() == 'Windows':
-                self.port = 'COM3'
-            else:  # Linux/Mac
-                self.port = '/dev/ttyUSB0'  # Linux下Arduino常见端口
-        else:
-            self.port = port
-            
-        self.baudrate = baudrate
-        self.timeout = timeout
         self.serial = None
         self.data_buffer = []
-        
         # 用于存储解析的数据
         self.timestamp = ""
         self.distance = 0
@@ -33,6 +21,35 @@ class ArduinoSerialReader:
         self.potentiometer = 0
         self.rotary_potentiometer = ""
         self.button_state = 0
+        self.port = None
+        self.baudrate = baudrate
+        self.timeout = timeout
+        self.configure(port=port, baudrate=baudrate, timeout=timeout)
+
+    def configure(self, port=None, baudrate=9600, timeout=1):
+        if self.serial and self.serial.is_open:
+            self.disconnect()
+        # 根据操作系统自动选择默认端口
+        if port is None:
+            if platform.system() == 'Windows':
+                self.port = 'COM3'
+            else:  # Linux/Mac
+                self.port = '/dev/ttyUSB0'  # Linux下Arduino常见端口
+        else:
+            self.port = port
+
+        self.baudrate = baudrate
+        self.timeout = timeout
+        self.data_buffer = []
+        self.timestamp = ""
+        self.distance = 0
+        self.scale = ""
+        self.note = 0
+        self.frequency = 0
+        self.potentiometer = 0
+        self.rotary_potentiometer = ""
+        self.button_state = 0
+        return self
         
     def connect(self):
         """建立串口连接"""
@@ -186,6 +203,8 @@ def list_available_ports():
     for i, port in enumerate(ports):
         print(f"{i+1}. {port.device} - {port.description}")
 
+arduino_serial_reader = ArduinoSerialReader()
+
 def main():
     # 创建命令行参数解析器
     parser = argparse.ArgumentParser(description='Arduino 串口数据读取器')
@@ -202,7 +221,7 @@ def main():
         return
     
     # 创建串口读取器实例
-    reader = ArduinoSerialReader(
+    reader = arduino_serial_reader.configure(
         port=args.port,
         baudrate=args.baudrate,
         timeout=args.timeout

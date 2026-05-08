@@ -53,10 +53,8 @@ EEG音乐系统
   - 按钮开关
 
 ### 软件要求
+- **Python**: 3.12
 
-- **操作系统**: Linux (推荐 Ubuntu 20.04+)
-- **Python**: 3.9+
-- **Anaconda**: 用于环境管理
 
 ## 🚀 安装
 
@@ -70,14 +68,13 @@ cd eeg_music
 ### 2. 创建环境
 
 ```bash
-conda create -n eeg_music python=3.9.21
-conda activate eeg_music
+uv venv --python=3.12
 ```
 
 ### 3. 安装依赖
 
 ```bash
-pip install -r requirements.txt
+uv sync
 ```
 
 ## ⚡ 快速开始
@@ -85,7 +82,7 @@ pip install -r requirements.txt
 ### 1. 启动音乐演奏
 
 ```bash
-conda activate eeg_music
+source .venv/bin/activate
 bash scripts/play.sh
 ```
 
@@ -115,11 +112,6 @@ python -m eeg_music.example.example_combine_play
 python -m eeg_music.example.example_record -p /dev/ttyACM0 -n "用户名" -d 300
 ```
 
-### AI 音乐生成
-
-```bash
-python -m eeg_music.reader.DeepseekReader --prompt "创作一首快乐的小曲子"
-```
 
 ## 🎼 传感器映射
 

@@ -1,6 +1,6 @@
 from eeg_music.train.knn_runner import KNN_Runner
-from eeg_music.model.knn_classifier import KNNClassifier
-from eeg_music.reader.MindwaveSerialReader import MindwaveSerialReader
+from eeg_music.train.model.knn_classifier import KNNClassifier
+from eeg_music.reader.MindwaveSerialReader import mindwave_serial_reader
 import os
 import pandas as pd
 
@@ -47,7 +47,7 @@ def train():
 def predict():
     print("多用户KNN EEG情绪分类器分类示例")
     print("=" * 60)
-    mindwave_reader = MindwaveSerialReader(
+    mindwave_reader = mindwave_serial_reader.configure(
         port="/dev/ttyACM0", baudrate=57600, timeout=1, mood="happy"
     )
     # 创建多用户分类器

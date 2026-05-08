@@ -4,3 +4,16 @@ __pycache__/
 emotiontun_android/
 data/eeg/
 .venv/
+.DS_Store
+*.log
+.claude/
+AGENTS.md
+CLAUDE.md
+
+# Large model files (>50MB)
+data/models/sol_full.ts
+data/models/*/ckpt-*.data-00000-of-00001
+data/models/flute
+data/models/saxophone
+data/models/trumpet
+data/models/violin

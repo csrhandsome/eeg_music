@@ -1,4 +1,4 @@
-from eeg_music.reader.MindwaveSerialReader import MindwaveSerialReader
+from eeg_music.reader.MindwaveSerialReader import mindwave_serial_reader
 import argparse
 
 
@@ -30,7 +30,7 @@ def record_data():
     args = parser.parse_args()
 
     # 创建串口读取器实例
-    reader = MindwaveSerialReader(
+    reader = mindwave_serial_reader.configure(
         port=args.port,
         baudrate=args.baudrate,
         timeout=args.timeout,

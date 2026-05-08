@@ -17,8 +17,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
 
 from eeg_music.server.WebServer import run_webserver_thread
 from eeg_music.server.FlaskServer import run_flaskserver_thread
-from eeg_music.reader.ArduinoSerialReader import ArduinoSerialReader
-from eeg_music.reader.MindwaveSerialReader import MindwaveSerialReader
+from eeg_music.reader.ArduinoSerialReader import arduino_serial_reader
+from eeg_music.reader.MindwaveSerialReader import mindwave_serial_reader
 
 
 def start_websocket_server(
@@ -29,10 +29,10 @@ def start_websocket_server(
 
     try:
         # 创建读取器
-        arduino_reader = ArduinoSerialReader(
+        arduino_reader = arduino_serial_reader.configure(
             port=arduino_port, baudrate=arduino_baudrate
         )
-        mindwave_reader = MindwaveSerialReader(
+        mindwave_reader = mindwave_serial_reader.configure(
             port=mindwave_port, baudrate=mindwave_baudrate, name=name
         )
 
@@ -69,10 +69,10 @@ def start_flask_server(
 
     try:
         # 创建读取器
-        arduino_reader = ArduinoSerialReader(
+        arduino_reader = arduino_serial_reader.configure(
             port=arduino_port, baudrate=arduino_baudrate
         )
-        mindwave_reader = MindwaveSerialReader(
+        mindwave_reader = mindwave_serial_reader.configure(
             port=mindwave_port, baudrate=mindwave_baudrate, name=name
         )
 
