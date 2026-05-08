@@ -449,13 +449,19 @@ class FastAPIServer:
             )
 
     def get_visualization_path(self):
-        """获取visualization目录路径"""
-        visualization_path = os.path.join(
-            os.path.dirname(os.path.dirname(__file__)), "..", "visualization"
+        """获取前端静态资源目录路径"""
+        project_root = os.path.abspath(
+            os.path.join(os.path.dirname(os.path.dirname(__file__)), "..")
         )
-        visualization_path = os.path.abspath(visualization_path)
-        print(f"静态文件服务路径: {visualization_path}")
-        return visualization_path
+        dist_path = os.path.join(project_root, "frontend", "dist")
+        legacy_path = os.path.join(project_root, "visualization")
+
+        if os.path.exists(dist_path):
+            print(f"静态文件服务路径: {dist_path}")
+            return dist_path
+
+        print(f"frontend/dist 不存在，回退到旧静态目录: {legacy_path}")
+        return legacy_path
 
     def set_data_readers(self, arduino_reader=None, mindwave_reader=None):
         """设置数据读取器"""
