@@ -3,6 +3,12 @@
 __pycache__/
 emotiontun_android/
 data/eeg/
+data/abc_notation/
+data/models/base/
+data/models/qwen*/
+data/models/*_lora/
+eeg_music/llm/wandb_config.json
+wandb/
 .venv/
 .DS_Store
 *.log
