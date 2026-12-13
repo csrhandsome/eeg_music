@@ -1,3 +1,4 @@
+import LivePage from "./pages/LivePage";
 import { useHashRoute } from "./routes/useHashRoute";
 import WelcomePage from "./pages/WelcomePage";
 import PlayPage from "./pages/PlayPage";
@@ -7,6 +8,7 @@ import AiGeneratePage from "./pages/AiGeneratePage";
 import { useBackgroundEnhancer } from "./hooks/useBackgroundEnhancer";
 
 const routes = {
+  "#/live": <LivePage />,
   "#/": <WelcomePage />,
   "#/play": <PlayPage />,
   "#/record": <RecordPage />,

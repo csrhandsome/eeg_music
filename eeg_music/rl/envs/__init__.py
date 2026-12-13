@@ -1,9 +1,13 @@
-from eeg_music.rl.envs.ddsp_env import DdspEEGEnv, DdspEnvConfig
-from eeg_music.rl.envs.rave_env import RaveEEGEnv, RaveEnvConfig
+from eeg_music.rl.envs.latent_steering_env import (
+    DEFAULT_STYLE_ANCHORS,
+    LatentSteeringConfig,
+    LatentSteeringEnv,
+    compute_audio_seam_distance,
+)
 
 __all__ = [
-    "DdspEEGEnv",
-    "DdspEnvConfig",
-    "RaveEEGEnv",
-    "RaveEnvConfig",
+    "DEFAULT_STYLE_ANCHORS",
+    "LatentSteeringConfig",
+    "LatentSteeringEnv",
+    "compute_audio_seam_distance",
 ]

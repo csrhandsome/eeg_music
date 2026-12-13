@@ -23,3 +23,9 @@ data/models/flute
 data/models/saxophone
 data/models/trumpet
 data/models/violin
+
+# RL checkpoints & training runs
+data/models/*.pth
+data/models/*.pt
+data/models/*.ckpt
+runs/
