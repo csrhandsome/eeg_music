@@ -86,6 +86,18 @@ def compute_target_weights(
     return softmax(combined, temp=0.7)
 
 
+CONDITIONING_VERSION = "text_only_blend_v1"
+
+
+def text_target_weights(
+    anchors: np.ndarray, prompt: np.ndarray, attention: float, meditation: float
+) -> np.ndarray:
+    """EEG modifies the observed goal, never the text fed to the synthesizer."""
+    return compute_target_weights(
+        2.0 * (anchors @ prompt), attention, meditation, len(anchors)
+    )
+
+
 def build_steering_obs(
     u: np.ndarray,
     delta_u: np.ndarray,

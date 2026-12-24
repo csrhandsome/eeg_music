@@ -28,9 +28,13 @@ from eeg_music.rl.envs.steering_control import (
     LatentSteeringConfig,
     apply_steering_action,
     build_steering_obs,
-    compute_target_weights,
-    cosine_sim as _cosine_sim,
     normalize_vec,
+    text_target_weights,
+)
+from eeg_music.rl.envs.steering_control import (
+    cosine_sim as _cosine_sim,
+)
+from eeg_music.rl.envs.steering_control import (
     softmax as _softmax,
 )
 from eeg_music.rl.rewards.audio_reward import AudioRewardConfig, AudioRewardEvaluator
@@ -135,15 +139,20 @@ class LatentSteeringEnv(gym.Env):
         self._prev_distance = 0.5
         self._jitter = 0.0
         self._note_density = 0.2
-        self._prompt_weights = np.zeros(k, dtype=np.float32)
+        self._prompt = self.anchors[0]
 
     def _compute_target_weights(self) -> np.ndarray:
-        return compute_target_weights(
-            self._prompt_weights,
-            self._attention,
-            self._meditation,
-            self.config.num_anchors,
+        return text_target_weights(
+            self.anchors, self._prompt, self._attention, self._meditation
         )
+
+    def observe_replay(self, attention: float, meditation: float) -> np.ndarray:
+        """Override simulated sensors with the fixed V0 replay conditions."""
+        self._attention = attention
+        self._meditation = meditation
+        self._distance = self._prev_distance = 0.5
+        self._jitter = self._note_density = 0.0
+        return self._get_obs()
 
     def _get_obs(self) -> np.ndarray:
         target_w = self._compute_target_weights()
@@ -210,20 +219,26 @@ class LatentSteeringEnv(gym.Env):
         self._jitter = 0.05
         self._note_density = 0.2
 
-        self._prompt_weights = np.zeros(k, dtype=np.float32)
-        self._prompt_weights[int(self._rng.integers(0, k))] = 1.2
+        # Training samples actual text embeddings from the anchor bank. Replay
+        # can supply an arbitrary normalized prompt from the live encoder.
+        prompt = (options or {}).get("prompt_emb")
+        if prompt is None:
+            prompt = self.anchors[int(self._rng.integers(0, k))]
+        self._prompt = np.asarray(prompt, dtype=np.float32).copy()
+        if self._prompt.shape != (self.anchors.shape[1],) or not np.isclose(
+            np.linalg.norm(self._prompt), 1.0, atol=1e-4
+        ):
+            raise ValueError("Expected a unit text embedding matching anchor dimensions")
 
         self._u = np.zeros(k, dtype=np.float32)
         self._delta_u = np.zeros(k, dtype=np.float32)
         w0 = _softmax(self._u, temp=self.config.softmax_temp)
         self._z_prev = self._weights_to_embedding(w0)
-        target_w0 = self._compute_target_weights()
-        z_target0 = self._weights_to_embedding(target_w0)
-        self._p_prev = z_target0 if self.config.prompt_blend > 0.0 else None
+        self._p_prev = None
         self._prev_musiccoca_cfg = None
         self._prev_audio_cfg = None
         self._prev_audio = None
-        self.reward_evaluator.reset(prompt_emb=z_target0)
+        self.reward_evaluator.reset(prompt_emb=self._prompt)
 
         return self._get_obs(), {"weights": w0}
 
@@ -237,7 +252,7 @@ class LatentSteeringEnv(gym.Env):
             raw_action=action,
             anchors=self.anchors,
             cfg=cfg,
-            prompt_emb=z_target if cfg.prompt_blend > 0.0 else None,
+            prompt_emb=self._prompt,
             prev_p=self._p_prev,
             prev_musiccoca_cfg=self._prev_musiccoca_cfg,
             prev_audio_cfg=self._prev_audio_cfg,
@@ -273,6 +288,8 @@ class LatentSteeringEnv(gym.Env):
 
         info: dict[str, object] = {
             "weights": weights,
+            "u": ctrl.u_next.copy(),
+            "target": target_weights,
             "z": z_curr,
             "musiccoca_cfg": musiccoca_cfg,
             "audio_cfg": audio_cfg,
@@ -289,7 +306,7 @@ class LatentSteeringEnv(gym.Env):
                 z_curr=z_curr,
                 musiccoca_cfg=musiccoca_cfg,
                 audio_cfg=audio_cfg,
-                prompt_emb=z_target,
+                prompt_emb=self._prompt,
             )
             reward = metrics.reward
             info.update(

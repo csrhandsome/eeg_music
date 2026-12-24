@@ -32,6 +32,7 @@ from eeg_music.rl.envs.latent_steering_env import (
     LatentSteeringEnv,
     compute_audio_seam_distance,
 )
+from eeg_music.rl.envs.steering_control import CONDITIONING_VERSION
 from eeg_music.rl.rewards.audio_reward import AudioRewardConfig, SeamQuantiles
 
 
@@ -269,6 +270,11 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument(
+        "--anchor-cache",
+        type=Path,
+        help="Use mapped MusicCoCa text anchors for CPU surrogate training",
+    )
+    parser.add_argument(
         "--mrt-model",
         default=None,
         help="Optional MagentaRTJax model size (e.g. mrt3_base) for real-audio fine-tuning",
@@ -348,6 +354,17 @@ def train(args: argparse.Namespace) -> int:
 
     evaluator: MrtAudioEvaluator | SubprocessMrtEvaluator | None = None
     anchor_embs: np.ndarray | None = None
+    if args.anchor_cache:
+        if args.mrt_model:
+            raise ValueError("Use --anchor-cache only for surrogate training")
+        with np.load(args.anchor_cache, allow_pickle=False) as bank:
+            if tuple(bank["prompts"]) != DEFAULT_STYLE_ANCHORS:
+                raise ValueError("Wrong prompt order in anchor cache")
+            anchor_embs = bank["embeddings"]
+        if anchor_embs.ndim != 2 or not np.allclose(
+            np.linalg.norm(anchor_embs, axis=1), 1.0, atol=1e-4
+        ):
+            raise ValueError("Expected unit text embeddings in anchor cache")
     if args.mrt_model:
         print(f"Loading MagentaRTJax({args.mrt_model}) for real-audio fine-tuning...")
         evaluator = _create_mrt_evaluator(
@@ -557,6 +574,8 @@ def train(args: argparse.Namespace) -> int:
             "action_dim": act_dim,
             "hidden_size": args.hidden_size,
             "env_config": env_cfg,
+            "conditioning": CONDITIONING_VERSION,
+            "anchor_source": "musiccoca" if anchor_embs is not None else "synthetic",
             "anchors": DEFAULT_STYLE_ANCHORS,
         },
         str(save_path),

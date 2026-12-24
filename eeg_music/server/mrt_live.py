@@ -30,11 +30,14 @@ from magenta_rt.config import (
 )
 
 from eeg_music.rl.envs.steering_control import (
+    CONDITIONING_VERSION,
     DEFAULT_STYLE_ANCHORS,
     LatentSteeringConfig,
     apply_steering_action,
     build_steering_obs,
-    compute_target_weights,
+    text_target_weights,
+)
+from eeg_music.rl.envs.steering_control import (
     softmax as _softmax,
 )
 from eeg_music.rl.train.train_latent_steering import SteeringActor
@@ -85,6 +88,11 @@ class LatentSteeringController:
                 )
                 actor.load_state_dict(ckpt["actor"])
                 actor.eval()
+                if cfg is None and ckpt.get("conditioning") == CONDITIONING_VERSION:
+                    saved = ckpt["env_config"]
+                    if saved.num_anchors != k or tuple(ckpt["anchors"]) != DEFAULT_STYLE_ANCHORS:
+                        raise ValueError("Checkpoint anchor bank differs from service")
+                    self.cfg = saved
                 self.actor = actor
                 logging.info("Loaded RL latent steering actor from %s", ckpt_path)
             except Exception:
@@ -107,6 +115,8 @@ class LatentSteeringController:
         distance: float = 0.5,
         jitter: float = 0.0,
         note_density: float = 0.0,
+        *,
+        zero_action: bool = False,
     ) -> tuple[np.ndarray, dict[str, float]]:
         k = self.cfg.num_anchors
         att = float(np.clip(attention, 0.0, 100.0))
@@ -117,8 +127,8 @@ class LatentSteeringController:
 
         # Project user prompt + continuous EEG arousal onto anchor target weights
         prompt_emb = embed_style(prompt)
-        sims = self.anchors @ prompt_emb
-        target_w = compute_target_weights(sims * 2.0, att, med, k)
+        target_w = text_target_weights(self.anchors, prompt_emb, att, med)
+        self.last_target = target_w
 
         if self.actor is not None:
             obs = build_steering_obs(
@@ -135,6 +145,9 @@ class LatentSteeringController:
             with torch.no_grad():
                 mu, _ = self.actor(torch.from_numpy(obs).unsqueeze(0))
             action = mu.squeeze(0).numpy()
+            if zero_action:
+                action = np.zeros_like(action)
+            self.last_action = action
             ctrl = apply_steering_action(
                 u_prev=self.u,
                 raw_action=action,
@@ -291,7 +304,11 @@ async def index(request: web.Request) -> web.FileResponse:
     return web.FileResponse(DIST / "index.html", headers={"Cache-Control": "no-cache"})
 
 
-if __name__ == "__main__":
+def initialize_model():
+    """Initialize the same backend for serving and offline evaluation."""
+    global MODEL_SIZE, model, anchor_embs, controller
+    if "model" in globals():
+        return
     if jax.default_backend() != "gpu":
         raise RuntimeError("CUDA required")
     MODEL_SIZE = DEFAULT_MODEL_SIZE
@@ -315,11 +332,13 @@ if __name__ == "__main__":
         top_k=40,
         cfg_scales=default_cfg,
     )
-    anchor_embs = np.stack([embed_style(p) for p in DEFAULT_STYLE_ANCHORS], axis=0)
-    controller = LatentSteeringController(
-        anchor_embeddings=anchor_embs,
-        ckpt_path=ACTOR_CKPT_PATH,
-    )
+    embed_style.cache_clear()
+    anchor_embs = np.stack([embed_style(p) for p in DEFAULT_STYLE_ANCHORS])
+    controller = LatentSteeringController(anchor_embs, ACTOR_CKPT_PATH)
+
+
+if __name__ == "__main__":
+    initialize_model()
     render(DEFAULT_PROMPT, [], None, controller)
     app = web.Application()
     app.router.add_get("/mrt", stream)
