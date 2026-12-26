@@ -59,11 +59,16 @@ class _MockLive:
         self.INPUT_SPECTROSTREAM = SimpleNamespace(key="audio", rvq_truncation_level=n_rvq)
         self.MUSICCOCA = SimpleNamespace(key="style", rvq_truncation_level=6)
         self.ROLE = SimpleNamespace(key="role")
-        self.ROLE_NAMES = ["bass+drums+other", "drums"]
+        self.ROLE_NAMES = ["bass+drums+other", "drums", "other", "bass+other"]
         self.generate_calls: list[int] = []
+        self.seen_prompts: list[str] = []
+        self.seen_roles: list[str] = []
+        self.seen_cfgs: list[dict[str, float]] = []
+        self.tokenizations = 0
         self.model = self._build_model()
 
     def embed_style(self, prompt: str) -> np.ndarray:
+        self.seen_prompts.append(prompt)
         v = np.ones(6, dtype=np.float32)
         return v / np.linalg.norm(v)
 
@@ -72,6 +77,7 @@ class _MockLive:
 
         class _Model:
             def tokenize_style(self, z: np.ndarray) -> np.ndarray:
+                outer.tokenizations += 1
                 return np.rint(100.0 * z).astype(np.int32)
 
             def generate(
@@ -82,6 +88,9 @@ class _MockLive:
                 state: int,
             ) -> tuple[Any, int]:
                 outer.generate_calls.append(frames)
+                role_idx = int(conditioning[outer.ROLE.key][0])
+                outer.seen_roles.append(outer.ROLE_NAMES[role_idx])
+                outer.seen_cfgs.append(dict(cfg_scales))
                 n = frames * FRAME_SAMPLES
                 pcm = _sine_stereo(220.0, n, amp=0.15, offset=state * FRAME_SAMPLES)
                 return SimpleNamespace(samples=pcm), state + frames
@@ -236,6 +245,36 @@ class SessionLoggerTests(unittest.TestCase):
 
 
 class HybridServerAndFailoverTests(unittest.TestCase):
+    def test_static_conditioning_cache_keeps_stream_inputs_dynamic(self) -> None:
+        live = _MockLive()
+        live.model.temperature = 1.3
+        live.model.top_k = 40
+        live.model._params = {}
+        calls = []
+        seen = []
+
+        def build(tokens, scales):
+            calls.append((tokens, scales))
+            return tokens, scales
+
+        def block(params, state, enc, mono, tokens, scales, latest):
+            seen.append((state, enc, float(mono[0]), bool(latest)))
+            return state + 1, enc + 1, np.zeros((BLOCK_SAMPLES, 2), np.int16), [0]
+
+        live.model._build_conditioning = build
+        backend = MRT3HybridBackend(live, _MockGuideEncoder(), lambda model, seed: 0)
+        backend._block = block
+        lead = np.zeros(BLOCK_SAMPLES, np.float32)
+        backend.process_chunk({}, lead, 5)
+        backend.process_chunk({}, lead + 1, 1)
+        self.assertEqual(seen, [(0, 0, 0., True), (1, 1, 1., False)])
+        self.assertEqual(len(calls), 1)
+        backend.process_chunk({"role": "drums"}, lead, 5)
+        backend.process_chunk({"role": "drums", "audio_cfg": 0.5}, lead, 5)
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(calls[1][0]["role"], [1])
+        self.assertEqual(calls[2][1]["audio"], 0.5)
+
     def test_backend_step_frames_1_and_5(self) -> None:
         live = _MockLive(n_rvq=4)
         enc = _MockGuideEncoder(n_rvq=4)
@@ -257,6 +296,31 @@ class HybridServerAndFailoverTests(unittest.TestCase):
         self.assertEqual(pcm1.shape, (BLOCK_SAMPLES, 2))
         self.assertEqual(meta1["step_frames"], 1)
         self.assertEqual(live.generate_calls, [1, 1, 1, 1, 1])
+        self.assertEqual(live.tokenizations, 1)
+        backend.process_chunk({"prompt": "different"}, lead, step_frames=5)
+        self.assertEqual(live.tokenizations, 2)
+
+    def test_backend_eeg_modulation_and_poor_signal_gating(self) -> None:
+        live = _MockLive(n_rvq=4)
+        enc = _MockGuideEncoder(n_rvq=4)
+        backend = MRT3HybridBackend(
+            live=live,
+            encoder=enc,
+            init_state_fn=lambda model, seed: 0,
+        )
+        backend.reset()
+        lead = _sine_stereo(261.63, BLOCK_SAMPLES)
+
+        _, meta_calm = backend.process_chunk({"eeg_preset": "calm"}, lead, step_frames=5)
+        _, meta_focus = backend.process_chunk({"eeg_preset": "focus"}, lead, step_frames=5)
+        _, meta_poor = backend.process_chunk({"eeg_preset": "poor_signal"}, lead, step_frames=5)
+
+        self.assertEqual(meta_calm["eeg_modulation"]["regime"], "calm")
+        self.assertEqual(meta_focus["eeg_modulation"]["regime"], "focus")
+        self.assertEqual(meta_poor["eeg_modulation"]["regime"], "poor_signal_fallback")
+        self.assertFalse(meta_poor["eeg_modulation"]["eeg_valid"])
+        self.assertEqual(live.seen_roles, ["other", "bass+drums+other", "bass+other"])
+        self.assertNotEqual(live.seen_prompts[0], live.seen_prompts[1])
 
     def test_ws_protocol_busy_error_and_zero_feedback(self) -> None:
         async def _run() -> None:
@@ -298,13 +362,16 @@ class HybridServerAndFailoverTests(unittest.TestCase):
                             "lead_samples": BLOCK_SAMPLES,
                             "step_frames": 5,
                         }
-                        await ws1.send_str(json.dumps(hdr))
-                        await ws1.send_bytes(np.zeros(BLOCK_SAMPLES, dtype="<i2").tobytes())
-                        meta = (await ws1.receive()).json()
-                        pcm = (await ws1.receive()).data
-                        self.assertEqual(meta["chunk_index"], 0)
-                        self.assertEqual(meta["step_frames"], 5)
-                        self.assertEqual(len(pcm), BLOCK_SAMPLES * 2 * 2)
+                        # Pipeline three complete requests before reading any replies.
+                        for i in range(3):
+                            await ws1.send_json({**hdr, "chunk_index": i})
+                            await ws1.send_bytes(bytes(BLOCK_SAMPLES * 2))
+                        for i in range(3):
+                            meta = await ws1.receive_json()
+                            pcm = await ws1.receive_bytes()
+                            self.assertEqual(meta["chunk_index"], i)
+                            self.assertEqual(meta["step_frames"], 5)
+                            self.assertEqual(len(pcm), BLOCK_SAMPLES * 2 * 2)
 
                         # Zero-feedback violation rejected with 1008
                         bad_hdr = {**hdr, "source": "mix"}

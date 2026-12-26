@@ -1,4 +1,5 @@
-import LivePage from "./pages/LivePage";
+import { useEffect } from "react";
+import HybridLivePage from "./pages/HybridLivePage";
 import { useHashRoute } from "./routes/useHashRoute";
 import WelcomePage from "./pages/WelcomePage";
 import PlayPage from "./pages/PlayPage";
@@ -8,7 +9,8 @@ import AiGeneratePage from "./pages/AiGeneratePage";
 import { useBackgroundEnhancer } from "./hooks/useBackgroundEnhancer";
 
 const routes = {
-  "#/live": <LivePage />,
+  "#/hybrid": <HybridLivePage />,
+  "#/live": <HybridLivePage />,
   "#/": <WelcomePage />,
   "#/play": <PlayPage />,
   "#/record": <RecordPage />,
@@ -16,10 +18,24 @@ const routes = {
   "#/ai": <AiGeneratePage />,
 } as const;
 
+const routeTitles: Record<string, string> = {
+  "#/": "EEG音乐系统 - 欢迎页面",
+  "#/play": "EEG音乐系统 - 弹奏页面",
+  "#/record": "EEG音乐系统 - 录制页面",
+  "#/history": "EEG音乐系统 - 心音轨迹",
+  "#/ai": "EEG音乐系统 - AI生成页面",
+  "#/hybrid": "EEG音乐系统 - 实时 AI 伴奏试听",
+  "#/live": "EEG音乐系统 - 实时 AI 伴奏试听",
+};
+
 function App() {
   const route = useHashRoute();
   useBackgroundEnhancer();
   const page = routes[route as keyof typeof routes] ?? <WelcomePage />;
+
+  useEffect(() => {
+    document.title = routeTitles[route] ?? routeTitles["#/"];
+  }, [route]);
 
   return (
     <div className="relative min-h-full w-full">

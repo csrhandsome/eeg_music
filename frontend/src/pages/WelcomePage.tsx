@@ -7,8 +7,9 @@ const WelcomePage = () => {
 
   const startMainProgram = useCallback(async () => {
     setLoading(true);
+    const protocol = window.location.protocol === "https:" ? "https:" : "http:";
     const hostname = window.location.hostname;
-    const serverUrl = `http://${hostname}:5500/run_script`;
+    const serverUrl = `${protocol}//${hostname}:5500/run_script`;
 
     try {
       await fetch(serverUrl, {
@@ -32,10 +33,10 @@ const WelcomePage = () => {
   return (
     <div className="fixed left-1/2 top-1/2 z-10 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center text-center">
       <div className="flex flex-col items-center gap-[30px]">
-        <a href="#/live" className="rounded-full bg-slate-900 px-8 py-3 text-lg font-medium text-white">实时 AI 合奏</a>
+        <a href="#/hybrid" className="rounded-full bg-slate-900 px-8 py-3 text-lg font-medium text-white">实时 AI 伴奏试听</a>
         <div className="relative h-20 w-80 max-md:h-18 max-md:w-70 max-[480px]:h-16 max-[480px]:w-60">
           <GlassSurface
-            className="rounded-lg text-2xl font-semibold text-[#1e1e1e]"
+            className="cursor-pointer rounded-lg text-2xl font-semibold text-[#1e1e1e]"
             cornerRadius={10}
             onClick={startMainProgram}
             padding="0px"
@@ -54,7 +55,7 @@ const WelcomePage = () => {
 
         <div className="relative h-20 w-80 max-md:h-18 max-md:w-70 max-[480px]:h-16 max-[480px]:w-60">
           <GlassSurface
-            className="rounded-lg text-2xl font-semibold text-[#1e1e1e]"
+            className="cursor-pointer rounded-lg text-2xl font-semibold text-[#1e1e1e]"
             cornerRadius={10}
             onClick={goToReplay}
             padding="0px"

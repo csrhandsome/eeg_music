@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>伴奏听辨</title>
+<style>
+body{margin:12vh auto;padding:0 20px;max-width:620px;background:#f5f4ed;color:#173b35;font:17px/1.65 system-ui}
+small{letter-spacing:.1em}h1{font-size:clamp(24px,5vw,34px)}
+button,a{display:inline-block;border:1px solid #abc1b9;border-radius:12px;padding:14px 20px;background:white;color:inherit;font:inherit;cursor:pointer;margin:4px}
+button:disabled{opacity:.45;cursor:default}button:enabled:hover,a{background:#175c4e;color:white}
+fieldset{border:0;padding:20px 0}audio{width:100%;margin-top:16px}
+</style>
+<main>
+<small id="step"></small>
+<h1>哪一段的伴奏更密集？</h1>
+<p>请留意主旋律背后的节奏和声音出现的频繁程度。保持音量不变，听完两段再选择。可以重听。</p>
+<div id="clips"><button>A</button><button>B</button></div>
+<audio></audio><p id="status" aria-live="polite"></p>
+<fieldset disabled><button>A 更密集</button><button>B 更密集</button><button>听不出差别</button></fieldset>
+</main>
+<script>
+const pairs = PAIRS_JSON, sounds = AUDIO_JSON;
+for(let i=pairs.length-1;i>0;i--){
+  const j=Math.floor(Math.random()*(i+1));
+  [pairs[i],pairs[j]]=[pairs[j],pairs[i]];
+}
+for(const pair of pairs) if(Math.random()<.5) pair.reverse();
+const $=s=>document.querySelector(s), player=$('audio'), answers=[];
+let plays, current;
+function ready(){
+  plays=[0,0];
+  $('#step').textContent='伴奏听辨  /  '+(answers.length+1)+' of '+pairs.length;
+  $('fieldset').disabled=true;
+  $('#status').textContent='请选择 A 或 B 开始播放';
+  $('#clips button').focus();
+}
+document.querySelectorAll('#clips button').forEach((btn,i)=>btn.onclick=async()=>{
+  current=i;
+  $('fieldset').disabled=true;
+  document.querySelectorAll('#clips button').forEach(b=>b.disabled=true);
+  $('#status').textContent='正在播放 '+btn.textContent;
+  player.src=sounds[pairs[answers.length][i]];
+  try {await player.play()} catch {unlock('播放失败，请重试')}
+});
+function unlock(message){
+  document.querySelectorAll('#clips button').forEach((b,i)=>{
+    b.disabled=false;
+    b.textContent='AB'[i]+(plays[i]?' ✓':'');
+  });
+  $('fieldset').disabled=!plays.every(Boolean);
+  $('#status').textContent=message;
+}
+player.onended=()=>{plays[current]++;unlock(plays.every(Boolean)?'请选择答案':'请继续听另一段')};
+document.querySelectorAll('fieldset button').forEach((btn,i)=>btn.onclick=()=>{
+  answers.push({pair:pairs[answers.length],plays,choice:['A','B','tie'][i]});
+  if(answers.length<pairs.length){ready();unlock('请选择 A 或 B 开始播放');return}
+  $('main').innerHTML='<h1>听辨完成</h1><a download="listening.json">保存本次结果</a><p>数据仅保存在本机，请在关闭前下载。</p>';
+  $('a').href=URL.createObjectURL(new Blob([JSON.stringify({protocol:'density-rms-v1',answers})],{type:'application/json'}));
+});
+ready();
+</script></html>
