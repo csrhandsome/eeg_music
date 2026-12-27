@@ -13,6 +13,9 @@ import {
   selectZoneWithHysteresis,
 } from "../logic/HybridAudioEngine";
 
+import Conductor from "./Conductor";
+import { arrangement } from "../logic/conductor";
+
 const DEFAULT_REPLY_PERCENT = 55;
 const TAILSCALE_SERVER_HOST = "100.108.156.46:8766";
 const STORAGE_KEY = "eeg_music_hybrid_server_host";
@@ -57,13 +60,15 @@ function defaultServerHost(): string {
 }
 
 const PROMPT_PRESETS = [
+  "warm electric rhythm guitar, gentle bass, C major pentatonic",
   "warm ambient piano and soft strings",
   "soft mellow jazz trio, brush drums",
   "dreamy atmospheric orchestral pad",
   "minimal warm lo-fi groove",
 ] as const;
 
-type EegPresetKey = "off" | "calm" | "neutral" | "focus" | "poor_signal" | "cycle";
+type EegPresetKey =
+  "off" | "calm" | "neutral" | "focus" | "poor_signal" | "cycle";
 
 const EEG_SIM_PRESETS: Record<
   Exclude<EegPresetKey, "off" | "cycle">,
@@ -71,19 +76,39 @@ const EEG_SIM_PRESETS: Record<
 > = {
   calm: {
     label: "放松 Calm (高α/低β)",
-    sample: { attention: 18, meditation: 86, alpha_beta_ratio: 2.8, poorSignal: 0 },
+    sample: {
+      attention: 18,
+      meditation: 86,
+      alpha_beta_ratio: 2.8,
+      poorSignal: 0,
+    },
   },
   neutral: {
     label: "平衡 Neutral",
-    sample: { attention: 50, meditation: 50, alpha_beta_ratio: 1.0, poorSignal: 0 },
+    sample: {
+      attention: 50,
+      meditation: 50,
+      alpha_beta_ratio: 1.0,
+      poorSignal: 0,
+    },
   },
   focus: {
     label: "专注 Focus (高β/低α)",
-    sample: { attention: 88, meditation: 18, alpha_beta_ratio: 0.35, poorSignal: 0 },
+    sample: {
+      attention: 88,
+      meditation: 18,
+      alpha_beta_ratio: 0.35,
+      poorSignal: 0,
+    },
   },
   poor_signal: {
     label: "弱信号 PoorSignal",
-    sample: { attention: 95, meditation: 5, alpha_beta_ratio: 0.2, poorSignal: 80 },
+    sample: {
+      attention: 95,
+      meditation: 5,
+      alpha_beta_ratio: 0.2,
+      poorSignal: 80,
+    },
   },
 };
 
@@ -172,6 +197,7 @@ function MeterBar({
 }
 
 export default function HybridLivePage() {
+  const engineRef = useRef<HybridAudioEngine | null>(null);
   const [serverHost, setServerHost] = useState(() => {
     try {
       return window.localStorage.getItem(STORAGE_KEY) || defaultServerHost();
@@ -181,9 +207,44 @@ export default function HybridLivePage() {
   });
   const [healthText, setHealthText] = useState<string | null>(null);
   const [healthOk, setHealthOk] = useState<boolean | null>(null);
+  const recorder = useRef<MediaRecorder | null>(null);
+  const [recording, setRecording] = useState(false);
+  const [mix, setMix] = useState<Blob | null>(null);
+  const [mixUrl, setMixUrl] = useState("");
+  const [recordError, setRecordError] = useState("");
+  useEffect(() => {
+    return () => {
+      if (mixUrl) URL.revokeObjectURL(mixUrl);
+    };
+  }, [mixUrl]);
+  function finishRecording() {
+    if (recorder.current?.state === "recording") recorder.current.stop();
+    setRecording(false);
+  }
+  function toggleRecording() {
+    if (recording) {
+      finishRecording();
+      return;
+    }
+    try {
+      setRecordError("");
+      recorder.current = engineRef.current!.recordMix((blob) => {
+        setMix(blob);
+        setMixUrl(URL.createObjectURL(blob));
+      });
+      setRecording(true);
+    } catch {
+      setRecordError("此浏览器无法录制混音");
+    }
+  }
+  const [offline, setOffline] = useState(true);
+  const [pluck, setPluck] = useState(true);
   const [running, setRunning] = useState(false);
 
   const [prompt, setPrompt] = useState(DEFAULT_PROMPT);
+  const [tempo, setTempo] = useState<number | null>(null);
+  const [pulse, setPulse] = useState<number | null>(null);
+  const style = arrangement(prompt, tempo, pulse);
   const [role, setRole] = useState<string>("bass+other");
   const [musiccocaCfg, setMusiccocaCfg] = useState(
     PLAY_MODES.follow.musiccocaCfg,
@@ -231,7 +292,9 @@ export default function HybridLivePage() {
   });
   useEffect(() => {
     paramsRef.current = {
-      prompt,
+      prompt: style,
+      conducting: tempo !== null,
+      pluck,
       role,
       musiccocaCfg,
       audioCfg,
@@ -243,7 +306,9 @@ export default function HybridLivePage() {
       eeg: eegSample,
     };
   }, [
-    prompt,
+    style,
+    pluck,
+    tempo,
     role,
     musiccocaCfg,
     audioCfg,
@@ -256,13 +321,8 @@ export default function HybridLivePage() {
   ]);
 
   useEffect(() => {
-    engineRef.current?.refreshExpression();
-  }, [expressive, replyPercent, eegPreset, eegSample]);
-
-  useEffect(() => {
     if (eegPreset !== "cycle") return;
     let phase: "calm" | "focus" = "calm";
-    setEegSample(EEG_SIM_PRESETS.calm.sample);
     const id = window.setInterval(() => {
       phase = phase === "calm" ? "focus" : "calm";
       setEegSample(EEG_SIM_PRESETS[phase].sample);
@@ -270,7 +330,6 @@ export default function HybridLivePage() {
     return () => window.clearInterval(id);
   }, [eegPreset]);
 
-  const engineRef = useRef<HybridAudioEngine | null>(null);
   const demoTimerRef = useRef<number>(0);
   const demoTimeoutsRef = useRef<number[]>([]);
   const demoKindRef = useRef<DemoKind>(null);
@@ -289,10 +348,15 @@ export default function HybridLivePage() {
       }
       demoTimeoutsRef.current = [];
       demoKindRef.current = null;
+      if (recorder.current?.state === "recording") recorder.current.stop();
       engine.dispose();
       engineRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    engineRef.current?.refreshExpression();
+  }, [expressive, replyPercent, eegPreset, eegSample]);
 
   useEffect(() => {
     engineRef.current?.setMixer(
@@ -443,6 +507,7 @@ export default function HybridLivePage() {
   }
 
   async function checkHealth() {
+    if (offline) return;
     setHealthText("检测中…");
     setHealthOk(null);
     try {
@@ -478,6 +543,7 @@ export default function HybridLivePage() {
   }
 
   function toggleStream() {
+    if (offline) return;
     if (running) {
       if (demoKindRef.current === "follow15") {
         stopDemo(true);
@@ -581,12 +647,10 @@ export default function HybridLivePage() {
 
         <div className="mt-5 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-semibold sm:text-3xl">
-              实时双路 AI 伴奏试听
-            </h1>
+            <h1 className="text-2xl font-semibold sm:text-3xl">双手合奏台</h1>
             <p className="mt-1 text-sm text-slate-600">
-              本地悬停延音主音直出监听，同时将 48 kHz 纯净主旋律块送往远程 MRT3
-              生成实时伴奏。
+              按 T 打拍，用 A S D F G 演奏，空格释放。连接 MRT3 后，AI
+              根据主旋律和风格提示跟奏。
             </p>
           </div>
 
@@ -624,6 +688,113 @@ export default function HybridLivePage() {
           </div>
         </div>
 
+        <Conductor
+          engine={engineRef}
+          tempo={tempo}
+          setTempo={setTempo}
+          pulse={pulse}
+          setPulse={setPulse}
+          zone={activeZone}
+          panic={() => {
+            finishRecording();
+            stopDemo(true);
+            engineRef.current?.stop();
+            setRunning(false);
+          }}
+          move={handleHeightChange}
+          release={() => stopDemo(true)}
+          energy={pulse === null ? 0.68 : 0.4 + (pulse - 50) * 0.006}
+        />
+        <div className="mt-3 rounded-2xl bg-white/90 p-4 shadow-sm">
+          <div className="mb-3 flex flex-wrap gap-4 text-sm">
+            <label>
+              <input
+                type="checkbox"
+                checked={offline}
+                onChange={(e) => {
+                  if (e.target.checked) {
+                    engineRef.current?.stop();
+                    setRunning(false);
+                    setHealthText(null);
+                  }
+                  setOffline(e.target.checked);
+                }}
+              />{" "}
+              离线模式
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={pluck}
+                onChange={(e) => setPluck(e.target.checked)}
+              />{" "}
+              合成拨弦起音
+            </label>
+            <button
+              className="font-medium text-indigo-700"
+              onClick={toggleRecording}
+            >
+              {recording ? "停止录制" : "录制混音"}
+            </button>
+            {recordError}
+            <span>{latchMode ? "键盘锁音 · 空格释放" : "键盘松开停音"}</span>
+          </div>
+          {mixUrl && (
+            <div className="mb-3 flex flex-wrap items-center gap-3">
+              <audio controls src={mixUrl} className="max-w-full" />
+              <a
+                className="text-sm text-indigo-700"
+                href={mixUrl}
+                download={
+                  "jam." +
+                  (mix?.type.includes("mp4")
+                    ? "m4a"
+                    : mix?.type.includes("ogg")
+                      ? "ogg"
+                      : "webm")
+                }
+              >
+                下载混音
+              </a>
+            </div>
+          )}
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
+            <label htmlFor="stage-style" className="font-semibold">
+              AI 乐队 · 风格提示
+            </label>
+            <span>
+              模拟 EEG · {eegPreset}{" "}
+              {running
+                ? badge.text + " · 收到 " + stats.chunksReceived + " 块"
+                : "仅本地演奏"}
+            </span>
+          </div>
+          <div className="flex gap-2">
+            <input
+              id="stage-style"
+              className="min-w-0 flex-1 rounded-xl bg-slate-100 px-3 text-sm"
+              maxLength={300}
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+            />
+            <button
+              className="rounded-xl bg-indigo-600 px-4 py-3 text-sm text-white disabled:bg-slate-400"
+              disabled={offline}
+              onClick={toggleStream}
+            >
+              {running ? "断开 AI" : "连接 MRT3"}
+            </button>
+          </div>
+          <p className="mt-2 break-words text-xs text-slate-600">
+            发送提示（EEG 调节前） · {style}
+          </p>
+          {running && (
+            <p className="text-xs text-indigo-700">
+              {stats.lastError || stats.statusMessage}
+            </p>
+          )}
+        </div>
+
         {activeMode === "follow" && (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white/75 px-4 py-3 shadow-sm ring-1 ring-indigo-100/80 backdrop-blur">
             <div className="min-w-0">
@@ -653,7 +824,8 @@ export default function HybridLivePage() {
                 )}
               </div>
               <p className="mt-0.5 text-xs text-slate-500">
-                换音时轻拨低八度，长按会再答一个和声音。未连接 MRT3 也能试，随伴奏静音。
+                换音时轻拨低八度，长按会再答一个和声音。未连接 MRT3
+                也能试，随伴奏静音。
               </p>
             </div>
             <input
@@ -690,6 +862,7 @@ export default function HybridLivePage() {
                 />
                 <button
                   type="button"
+                  disabled={offline}
                   onClick={() => void checkHealth()}
                   className="cursor-pointer rounded-xl bg-white px-3.5 py-2.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50"
                 >
@@ -729,6 +902,7 @@ export default function HybridLivePage() {
             <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
+                disabled={offline}
                 onClick={toggleStream}
                 className={`cursor-pointer rounded-2xl px-6 py-3 text-sm font-semibold text-white shadow-md transition ${
                   running
@@ -936,7 +1110,10 @@ export default function HybridLivePage() {
                 ))}
                 <button
                   type="button"
-                  onClick={() => setEegPreset("cycle")}
+                  onClick={() => {
+                    setEegSample(EEG_SIM_PRESETS.calm.sample);
+                    setEegPreset("cycle");
+                  }}
                   className={`cursor-pointer rounded-full px-2.5 py-1 transition ${
                     eegPreset === "cycle"
                       ? "bg-emerald-600 text-white"
@@ -1150,7 +1327,9 @@ export default function HybridLivePage() {
                     : "bg-emerald-600 text-white hover:bg-emerald-700"
                 }`}
               >
-                {demoKind === "follow15" ? "取消 15 秒演示" : "15 秒预设主音演示"}
+                {demoKind === "follow15"
+                  ? "取消 15 秒演示"
+                  : "15 秒预设主音演示"}
               </button>
               <button
                 type="button"

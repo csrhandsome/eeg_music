@@ -162,6 +162,7 @@ def _style_weights_from_arousal(arousal: float) -> tuple[float, float, float]:
 def resolve_eeg_modulation(
     eeg: EegSignal | None,
     *,
+    conducting: bool = False,
     base_prompt: str = DEFAULT_BASE_PROMPT,
     base_role: str = "bass+other",
     base_musiccoca_cfg: float = 3.0,
@@ -213,6 +214,8 @@ def resolve_eeg_modulation(
             f"{clean_prompt}, peaceful spacious slow minimal ambient pad, "
             "soft sustained chords, sparse airy texture, no drums"
         )
+        if conducting:
+            effective_prompt = f"{clean_prompt}, spacious sustained chords, airy textures"
         role = "other"
         musiccoca_cfg = float(np.clip(base_musiccoca_cfg + 0.3 * (-arousal), 1.5, 4.5))
         audio_cfg = float(np.clip(base_audio_cfg, 1.2, 3.0))
@@ -226,6 +229,9 @@ def resolve_eeg_modulation(
             "tight pulsing bassline, bright active harmonic accompaniment"
         )
         role = "bass+drums+other"
+        if conducting:
+            effective_prompt = f"{clean_prompt}, pulsing bass, bright harmonic accents"
+            role = "bass+other"
         musiccoca_cfg = float(np.clip(base_musiccoca_cfg + 0.5 * arousal, 1.5, 4.8))
         audio_cfg = float(np.clip(base_audio_cfg + 0.25 * arousal, 1.4, 3.2))
         role_cfg = float(np.clip(base_role_cfg + 0.4, 0.5, 2.5))
@@ -288,6 +294,7 @@ def resolve_header_eeg_modulation(header: dict[str, Any]) -> EegModulationResult
 
     return resolve_eeg_modulation(
         eeg,
+        conducting=header.get("conducting") is True,
         base_prompt=str(header.get("prompt", DEFAULT_BASE_PROMPT)),
         base_role=str(header.get("role", "bass+other")),
         base_musiccoca_cfg=float(header.get("musiccoca_cfg", 3.0)),

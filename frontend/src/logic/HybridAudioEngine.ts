@@ -205,6 +205,8 @@ export interface EegModulationMeta {
 }
 
 export interface HybridParams {
+  conducting?: boolean;
+  pluck?: boolean;
   prompt: string;
   role: string;
   musiccocaCfg: number;
@@ -341,6 +343,56 @@ interface ReplyMeta {
  * AI audio is NEVER routed back into the clean lead buffer sent to the server.
  */
 export class HybridAudioEngine {
+  private master: DynamicsCompressorNode | null = null;
+
+  private drums = new Set<OscillatorNode>();
+
+  stopDrums() {
+    for (const drum of this.drums) drum.stop();
+    this.drums.clear();
+  }
+
+  recordMix(onFinish: (mix: Blob) => void) {
+    const ctx = this.ensureAudioContext();
+    const output = ctx.createMediaStreamDestination();
+    const master = this.master!;
+    const recorder = new MediaRecorder(output.stream);
+    const chunks: Blob[] = [];
+    recorder.ondataavailable = event => chunks.push(event.data);
+    recorder.onstop = () => {
+      master.disconnect(output);
+      for (const track of output.stream.getTracks()) track.stop();
+      onFinish(new Blob(chunks, {type: recorder.mimeType}));
+    };
+    master.connect(output);
+    recorder.start(1000);
+    return recorder;
+  }
+
+  // Local percussion bypasses the clean PCM conditioning path.
+  clockTime(): number {
+    return this.ensureAudioContext().currentTime;
+  }
+
+  playBeat(at: number, beat: number, strength: number) {
+    const ctx = this.audioCtx;
+    if (!ctx || !this.master || strength <= 0) return;
+    const drum = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const kick = beat % 2 === 0;
+    drum.type = kick ? "sine" : "triangle";
+    drum.frequency.setValueAtTime(kick ? 155 : 670, at);
+    drum.frequency.exponentialRampToValueAtTime(kick ? 53 : 320, at + 0.06);
+    gain.gain.setValueAtTime(0, at);
+    gain.gain.linearRampToValueAtTime(strength * (beat === 0 ? .34 : kick ? .23 : .09), at + .003);
+    gain.gain.exponentialRampToValueAtTime(.0001, at + (kick ? .22 : .11));
+    drum.connect(gain).connect(this.master);
+    this.drums.add(drum);
+    drum.onended = () => this.drums.delete(drum);
+    drum.start(at);
+    drum.stop(at + .24);
+  }
+
   private audioCtx: AudioContext | null = null;
   private leadOsc: OscillatorNode | null = null;
   private leadEnv: GainNode | null = null;
@@ -440,6 +492,7 @@ export class HybridAudioEngine {
     limiter.attack.value = 0.003;
     limiter.release.value = 0.1;
     limiter.connect(ctx.destination);
+    this.master = limiter;
 
     // Local clean lead path (warm bowed harmonic tone)
     const wave = ctx.createPeriodicWave(
@@ -970,7 +1023,13 @@ export class HybridAudioEngine {
       this.leadOsc.frequency.cancelScheduledValues(now);
       this.leadOsc.frequency.setTargetAtTime(freqHz, now, 0.012);
       this.leadEnv.gain.cancelScheduledValues(now);
-      this.leadEnv.gain.setTargetAtTime(0.32, now, 0.018);
+      // Short pick attack over a sustained fundamental. The guide PCM stays clean.
+      if (this.getParams().pluck) {
+        this.leadEnv.gain.setTargetAtTime(.55, now, .004);
+        this.leadEnv.gain.setTargetAtTime(.24, now+.022, .125);
+      } else {
+        this.leadEnv.gain.setTargetAtTime(0.32, now, 0.018);
+      }
     }
 
     this.refreshExpression();
@@ -1063,6 +1122,7 @@ export class HybridAudioEngine {
   }
 
   dispose(): void {
+    this.stopDrums();
     this.stop();
     if (this.audioCtx) {
       const ctx = this.audioCtx;
@@ -1070,6 +1130,7 @@ export class HybridAudioEngine {
       this.leadOsc = null;
       this.leadEnv = null;
       this.leadGain = null;
+      this.master = null;
       this.aiInput = null;
       this.aiSubEq = null;
       this.aiPrevCutEq = null;
@@ -1336,6 +1397,7 @@ export class HybridAudioEngine {
       lead_samples: BLOCK_SAMPLES,
       step_frames: params.stepFrames,
     };
+    if (params.conducting) header.conducting = true;
     if (params.eegEnabled && params.eeg) {
       header.eeg_enabled = true;
       header.eeg = params.eeg;

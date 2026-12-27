@@ -17,6 +17,19 @@ from eeg_music.hybrid.eeg_modulation import (
 
 
 class EegModulationTests(unittest.TestCase):
+    def test_manual_beat_keeps_priority(self):
+        for preset in ("calm", "focus", "neutral"):
+            result = resolve_header_eeg_modulation({
+                "prompt": "4/4, 98 BPM, no drums", "conducting": True,
+                "eeg_preset": preset, "role": "bass+other",
+            })
+            self.assertIn("98 BPM", result.effective_prompt)
+            self.assertNotIn("slow", result.effective_prompt)
+            self.assertNotIn("driving drums", result.effective_prompt)
+            self.assertNotIn("drums", result.role)
+        original = resolve_header_eeg_modulation({"eeg_preset": "focus"})
+        self.assertIn("drums", original.role)
+
     def test_calm_neutral_focus_produce_distinct_accompaniment_configs(self) -> None:
         calm = resolve_eeg_modulation(EEG_PRESETS["calm"])
         neutral = resolve_eeg_modulation(EEG_PRESETS["neutral"])
