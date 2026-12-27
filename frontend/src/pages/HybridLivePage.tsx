@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   buildHybridUrls,
   type EegSample,
@@ -14,7 +14,7 @@ import {
 } from "../logic/HybridAudioEngine";
 
 import Conductor from "./Conductor";
-import { arrangement } from "../logic/conductor";
+import { useSections } from "./useSections";
 
 const DEFAULT_REPLY_PERCENT = 55;
 const TAILSCALE_SERVER_HOST = "100.108.156.46:8766";
@@ -241,10 +241,9 @@ export default function HybridLivePage() {
   const [pluck, setPluck] = useState(true);
   const [running, setRunning] = useState(false);
 
-  const [prompt, setPrompt] = useState(DEFAULT_PROMPT);
   const [tempo, setTempo] = useState<number | null>(null);
   const [pulse, setPulse] = useState<number | null>(null);
-  const style = arrangement(prompt, tempo, pulse);
+
   const [role, setRole] = useState<string>("bass+other");
   const [musiccocaCfg, setMusiccocaCfg] = useState(
     PLAY_MODES.follow.musiccocaCfg,
@@ -278,6 +277,14 @@ export default function HybridLivePage() {
 
   const [stats, setStats] = useState<HybridStats>(INITIAL_STATS);
 
+  const song = useSections(
+    DEFAULT_PROMPT,
+    tempo,
+    pulse,
+    running,
+    stats.chunksSent,
+  );
+  const { style } = song;
   const paramsRef = useRef<HybridParams>({
     prompt: DEFAULT_PROMPT,
     role: "bass+other",
@@ -290,7 +297,7 @@ export default function HybridLivePage() {
     eegEnabled: false,
     eeg: EEG_SIM_PRESETS.neutral.sample,
   });
-  useEffect(() => {
+  useLayoutEffect(() => {
     paramsRef.current = {
       prompt: style,
       conducting: tempo !== null,
@@ -554,9 +561,20 @@ export default function HybridLivePage() {
       setRunning(false);
       return;
     }
+    startStream(false);
+  }
+
+  function sendSection() {
+    if (!song.draft.trim()) return;
+    song.append();
+    if (!offline && !running) startStream(true);
+  }
+
+  function startStream(alreadySaved: boolean) {
     try {
       const { wsUrl } = buildHybridUrls(serverHost);
       saveHost(serverHost.trim());
+      if (!alreadySaved && !song.prepare()) return;
       engineRef.current?.start(wsUrl);
       setRunning(true);
     } catch (err) {
@@ -760,7 +778,7 @@ export default function HybridLivePage() {
           )}
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
             <label htmlFor="stage-style" className="font-semibold">
-              AI 乐队 · 风格提示
+              AI 乐队 · 乐段编排
             </label>
             <span>
               模拟 EEG · {eegPreset}{" "}
@@ -769,25 +787,158 @@ export default function HybridLivePage() {
                 : "仅本地演奏"}
             </span>
           </div>
-          <div className="flex gap-2">
+          {song.sections.length > 0 && (
+            <>
+              <div
+                className="mb-3 flex gap-2 overflow-x-auto pb-1"
+                aria-label="乐段列表"
+              >
+                {song.sections.map((part, i) => (
+                  <div key={i} className="relative w-40 shrink-0">
+                    <button
+                      type="button"
+                      aria-pressed={song.active === i}
+                      onClick={() => song.switchTo(i)}
+                      className={
+                        "w-full rounded-xl border px-3 py-2 text-left text-sm " +
+                        (song.active === i
+                          ? "border-indigo-600 bg-indigo-600 text-white"
+                          : "border-slate-200 bg-white")
+                      }
+                    >
+                      <span className="block truncate pr-6 font-semibold">
+                        {String(i + 1).padStart(2, "0")} · {part.name}
+                      </span>
+                      <span className="mt-1 block truncate text-xs opacity-80">
+                        {part.text}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`删除第 ${i + 1} 段 ${part.name}`}
+                      disabled={running && song.sections.length === 1}
+                      title={
+                        running && song.sections.length === 1
+                          ? "请先断开 AI 再删除最后一段"
+                          : "删除此段"
+                      }
+                      onClick={() => song.remove(i)}
+                      className={`absolute right-1 top-1 size-7 rounded-full text-lg leading-none hover:bg-rose-100 hover:text-rose-700 disabled:opacity-30 ${song.active === i ? "text-white" : "text-slate-500"}`}
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <div className="mb-3 flex flex-wrap items-center gap-3 text-xs">
+                <button
+                  disabled={song.active === 0}
+                  className="disabled:opacity-30"
+                  onClick={() => song.switchTo(song.active - 1)}
+                >
+                  ← 上一段
+                </button>
+                <button
+                  disabled={song.active === song.sections.length - 1}
+                  className="disabled:opacity-30"
+                  onClick={() => song.switchTo(song.active + 1)}
+                >
+                  下一段 →
+                </button>
+                <span className="font-medium text-indigo-700">
+                  {song.transitioning ? "AI 过渡中 · " : "当前 · "}
+                  {song.sections[song.active].name}
+                </span>
+                <button
+                  disabled={running}
+                  className="ml-auto text-slate-500 disabled:opacity-30"
+                  onClick={song.reset}
+                >
+                  清空并新建
+                </button>
+              </div>
+            </>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <input
+              aria-label="乐段名称"
+              placeholder={
+                song.sections.length ? "段名，如副歌" : "段名，如引子"
+              }
+              maxLength={24}
+              className="w-32 rounded-xl bg-slate-100 px-3 py-3 text-sm"
+              value={song.name}
+              onChange={(e) => song.setName(e.target.value)}
+            />
             <input
               id="stage-style"
-              className="min-w-0 flex-1 rounded-xl bg-slate-100 px-3 text-sm"
+              className="min-w-40 flex-1 rounded-xl bg-slate-100 px-3 py-3 text-sm"
               maxLength={300}
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
+              value={song.draft}
+              placeholder={
+                song.sections.length
+                  ? "只写变化，如加入低音吉他、逐渐增强"
+                  : "输入第一段的基础风格"
+              }
+              onChange={(e) => song.setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (
+                  e.key === "Enter" &&
+                  !e.nativeEvent.isComposing &&
+                  !e.repeat
+                ) {
+                  e.preventDefault();
+                  sendSection();
+                }
+              }}
             />
             <button
+              disabled={!song.draft.trim()}
+              className="rounded-xl bg-slate-900 px-4 py-3 text-sm text-white disabled:opacity-40"
+              onClick={sendSection}
+            >
+              {offline ? "保存并切换" : "发送并切换"}
+            </button>
+            <button
               className="rounded-xl bg-indigo-600 px-4 py-3 text-sm text-white disabled:bg-slate-400"
-              disabled={offline}
+              disabled={
+                offline ||
+                (!running && !song.sections.length && !song.draft.trim())
+              }
               onClick={toggleStream}
             >
               {running ? "断开 AI" : "连接 MRT3"}
             </button>
           </div>
-          <p className="mt-2 break-words text-xs text-slate-600">
-            发送提示（EEG 调节前） · {style}
+          <p className="mt-2 text-xs text-slate-500">
+            {offline
+              ? "离线时仅保存和切换乐段。取消离线模式后，发送即可开始 AI 跟奏。"
+              : "按 Enter 发送。首段自动连接 MRT3，之后每次发送立即开始过渡，连续发送以最新一段为准。"}
           </p>
+          {song.warning && <p role="alert">{song.warning}</p>}
+          {song.shortened && (
+            <p className="text-xs text-amber-800">
+              超过发送上限，优先保留首段和近期变化。完整记录仍在下方。
+            </p>
+          )}
+          <p className="mt-2 break-words text-xs text-slate-600">
+            {running ? "发送提示" : "提示预览"}（EEG 调节前） · {style}
+          </p>
+          {song.sections.length > 0 && (
+            <details className="mt-2 text-xs text-slate-600">
+              <summary>完整记录 · {song.sections.length} 段</summary>
+              {song.sections.map((part, i) => (
+                <p className="mt-2 break-words" key={i}>
+                  <b>
+                    {i + 1} · {part.name}
+                  </b>{" "}
+                  {new Date(part.created).toLocaleString()}
+                  <br />
+                  {part.text}
+                </p>
+              ))}
+            </details>
+          )}
           {running && (
             <p className="text-xs text-indigo-700">
               {stats.lastError || stats.statusMessage}
@@ -902,7 +1053,10 @@ export default function HybridLivePage() {
             <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
-                disabled={offline}
+                disabled={
+                  offline ||
+                  (!running && !song.sections.length && !song.draft.trim())
+                }
                 onClick={toggleStream}
                 className={`cursor-pointer rounded-2xl px-6 py-3 text-sm font-semibold text-white shadow-md transition ${
                   running
@@ -973,10 +1127,10 @@ export default function HybridLivePage() {
             <div className="space-y-3 border-t border-slate-200/70 pt-4">
               <div className="flex items-center justify-between">
                 <label
-                  htmlFor="hybrid-prompt"
+                  htmlFor="stage-style"
                   className="text-sm font-medium text-slate-800"
                 >
-                  风格提示词（Prompt）
+                  乐段预设 · 点击填入上方草稿
                 </label>
                 <select
                   aria-label="伴奏角色 Role"
@@ -991,21 +1145,17 @@ export default function HybridLivePage() {
                   ))}
                 </select>
               </div>
-              <input
-                id="hybrid-prompt"
-                value={prompt}
-                maxLength={300}
-                onChange={(e) => setPrompt(e.target.value)}
-                className="w-full rounded-xl bg-white px-3 py-2 text-sm shadow-inner outline-indigo-400"
-              />
               <div className="flex flex-wrap gap-1.5">
                 {PROMPT_PRESETS.map((preset) => (
                   <button
                     key={preset}
                     type="button"
-                    onClick={() => setPrompt(preset)}
+                    onClick={() => {
+                      song.setDraft(preset);
+                      document.getElementById("stage-style")?.focus();
+                    }}
                     className={`cursor-pointer rounded-full px-2.5 py-1 text-xs transition ${
-                      prompt === preset
+                      song.draft === preset
                         ? "bg-indigo-600 text-white"
                         : "bg-white/80 text-slate-600 hover:bg-white"
                     }`}

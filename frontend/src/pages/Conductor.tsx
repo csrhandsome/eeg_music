@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
+import HandCamera from "./HandCamera";
 import { Stroke, tapTempo } from "../logic/conductor";
 import {
   HEIGHT_MAX_CM,
@@ -32,6 +33,7 @@ export default function Conductor({
   energy,
   panic,
 }: Props) {
+  const [camera, setCamera] = useState(false);
   const [speed, setSpeed] = useState(96);
   const [beat, setBeat] = useState(-1);
   const stroke = useRef<Stroke | null>(null);
@@ -95,6 +97,7 @@ export default function Conductor({
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (e.code === "Escape") {
+        setCamera(false);
         stop();
         panic();
         return;
@@ -130,6 +133,32 @@ export default function Conductor({
 
   return (
     <section className="mt-5 rounded-3xl bg-slate-950 p-5 text-white shadow-xl">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <button
+          aria-pressed={camera}
+          className="rounded-xl bg-white/15 px-4 py-2 text-sm"
+          onClick={() => {
+            if (!camera) engine.current?.clockTime();
+            setCamera(!camera);
+          }}
+        >
+          {camera ? "关闭摄像头" : "开启摄像头"}
+        </button>
+        <span className="text-xs text-slate-300">
+          双手识别仅在本机运行 · 不上传视频
+        </span>
+      </div>
+      {camera && (
+        <HandCamera
+          zone={zone}
+          onTap={tap}
+          onPitch={(pos) =>
+            move(HEIGHT_MIN_CM + pos * (HEIGHT_MAX_CM - HEIGHT_MIN_CM))
+          }
+          onRelease={release}
+          onClose={() => setCamera(false)}
+        />
+      )}
       <div className="grid gap-6 sm:grid-cols-2">
         <div>
           <div className="flex justify-between text-sm text-teal-200">
@@ -234,6 +263,7 @@ export default function Conductor({
         <button
           className="rounded-lg bg-rose-950 px-3 py-1 text-rose-100"
           onClick={() => {
+            setCamera(false);
             stop();
             panic();
           }}

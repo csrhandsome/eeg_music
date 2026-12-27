@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Generated from the pinned MediaPipe package
+/public/vision-wasm/
